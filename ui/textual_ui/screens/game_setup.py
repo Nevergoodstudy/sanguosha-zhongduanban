@@ -84,12 +84,13 @@ class GameSetupScreen(Screen):
             count_sel = self.query_one("#sel-count", Select)
             diff_sel = self.query_one("#sel-diff", Select)
             role_sel = self.query_one("#sel-role", Select)
-            player_count = count_sel.value if count_sel.value is not Select.BLANK else 4
+            count = count_sel.value
+            player_count = count if isinstance(count, int) else 4
             difficulty = diff_sel.value if diff_sel.value is not Select.BLANK else "normal"
             role_preference = role_sel.value if role_sel.value is not Select.BLANK else "lord"
             # 转到选将界面
             from .hero_select import HeroSelectScreen
 
             self.app.push_screen(
-                HeroSelectScreen(int(player_count), str(difficulty), str(role_preference))
+                HeroSelectScreen(player_count, str(difficulty), str(role_preference))
             )

@@ -11,10 +11,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
+
+from i18n import t
 
 if TYPE_CHECKING:
-    pass
+    from game.card import Card
+    from game.player import Player
 
 
 class TextualUIBridge:
@@ -91,7 +94,7 @@ class TextualUIBridge:
     #  GameUI Protocol — 响应请求（ModalScreen 弹窗）                      #
     # ================================================================== #
 
-    def ask_for_shan(self, player) -> Optional:
+    def ask_for_shan(self, player: Player) -> Card | None:
         """人类玩家被要求出闪 → ShanResponseModal"""
         shan_cards = player.get_cards_by_name("闪")
         if not shan_cards:
@@ -107,7 +110,7 @@ class TextualUIBridge:
             return shan_cards[0]
         return None
 
-    def ask_for_sha(self, player) -> Optional:
+    def ask_for_sha(self, player: Player) -> Card | None:
         """人类玩家被要求出杀 → ShaResponseModal"""
         sha_cards = player.get_cards_by_name("杀")
         if not sha_cards:
@@ -123,7 +126,7 @@ class TextualUIBridge:
             return sha_cards[0]
         return None
 
-    def ask_for_tao(self, savior, dying) -> Optional:
+    def ask_for_tao(self, savior: Player, dying: Player) -> Card | None:
         """人类玩家被要求出桃 → TaoResponseModal"""
         tao_cards = savior.get_cards_by_name("桃")
         if not tao_cards:
@@ -235,7 +238,18 @@ class TextualUIBridge:
         return [], cards[:]
 
     def ask_for_jijiang(self, player):
-        return None
+        return self.ask_for_sha(player)
 
     def ask_for_hujia(self, player):
-        return None
+        return self.ask_for_shan(player)
+
+    def request_skill_card(
+        self, player: Player, skill_name: str, candidates: list[Card]
+    ) -> Card | None:
+        from ui.textual_ui.modals.response_modal import ConvertResponseModal
+
+        index = self._push_modal_and_wait(
+            lambda: ConvertResponseModal(t(f"ui.modal.{skill_name}"), candidates),
+            timeout=None if self._screen.practice else 20,
+        )
+        return candidates[index] if index is not None else None

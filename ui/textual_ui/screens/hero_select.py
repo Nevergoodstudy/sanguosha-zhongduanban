@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from textual.app import ComposeResult
 from textual.containers import Container
@@ -14,6 +14,7 @@ from i18n import t as _t
 
 if TYPE_CHECKING:
     from game.hero import Hero
+    from ui.textual_ui.app import SanguoshaApp
 
 
 class HeroSelectScreen(Screen):
@@ -70,18 +71,22 @@ class HeroSelectScreen(Screen):
         skill_system = SkillSystem(engine)
         engine.set_skill_system(skill_system)
 
-        self.app._engine = engine
-        self.app._difficulty = self.difficulty
+        app = cast("SanguoshaApp", self.app)
+        app._engine = engine
+        app._difficulty = self.difficulty
 
         # 准备武将选项
         all_heroes = engine.hero_repo.get_all_heroes()
+        assert engine.human_player is not None
         self.is_lord = engine.human_player.identity == Identity.LORD
 
         lord_heroes = [h for h in all_heroes if any(s.is_lord_skill for s in h.skills)]
         normal_heroes = [h for h in all_heroes if not any(s.is_lord_skill for s in h.skills)]
 
         if self.practice:
-            self.heroes = [engine.hero_repo.get_hero("liubei")]
+            liubei = engine.hero_repo.get_hero("liubei")
+            assert liubei is not None
+            self.heroes = [liubei]
         elif self.is_lord:
             available = lord_heroes.copy()
             remaining = 5 - len(available)
@@ -98,11 +103,11 @@ class HeroSelectScreen(Screen):
         title = _t("ui.hero.practice") if self.practice else _t("ui.hero.choose")
         if self.is_lord and not self.practice:
             title = _t("ui.hero.lord")
-        box.query_one("#hero-title").update(f"🎭 {title}")
+        box.query_one("#hero-title", Static).update(f"🎭 {title}")
 
         for i, hero in enumerate(self.heroes):
             kingdom = hero.kingdom.chinese_name
-            skills_text = " / ".join(f"【{s.name}】" for s in hero.skills)
+            skills_text = " / ".join(f"【{s.display_name}】" for s in hero.skills)
             label = f"{hero.name} [{kingdom}] HP:{hero.max_hp}  {skills_text}"
             btn = Button(label, id=f"hero-{i}", classes="hero-btn", variant="primary")
             box.mount(btn)
@@ -126,7 +131,8 @@ class HeroSelectScreen(Screen):
         from ai.bot import AIBot, AIDifficulty
         from game.player import Identity
 
-        engine = self.app._engine
+        engine = cast("SanguoshaApp", self.app)._engine
+        assert engine is not None and engine.human_player is not None
         hero = copy.deepcopy(chosen_hero)
         engine.human_player.set_hero(hero)
 
@@ -148,7 +154,7 @@ class HeroSelectScreen(Screen):
             engine.choose_heroes(ai_choices)
 
         # 设置 AI
-        difficulty = AIDifficulty(self.app._difficulty)
+        difficulty = AIDifficulty(self.difficulty)
         for p in engine.players:
             if p.is_ai:
                 engine.ai_bots[p.id] = AIBot(p, difficulty)
@@ -166,7 +172,9 @@ class HeroSelectScreen(Screen):
     def _arrange_practice_deck(self) -> None:
         from game.card import CardName
 
-        deck = self.app._engine.deck
+        engine = cast("SanguoshaApp", self.app)._engine
+        assert engine is not None
+        deck = engine.deck
         opening = [
             CardName.SHA, CardName.SHAN, CardName.SHAN, CardName.SHAN,
             CardName.SHAN, CardName.SHA, CardName.SHA, CardName.SHA,

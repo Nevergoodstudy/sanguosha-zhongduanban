@@ -9,16 +9,46 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from i18n import t as _t
 
 from .base import CardEffect
 
 if TYPE_CHECKING:
-    pass
+    from ..card import Card
+    from ..engine import GameEngine
+    from ..player import Player
 
 logger = logging.getLogger(__name__)
+
+
+class EffectParameters(TypedDict, total=False):
+    target: str
+    count: int
+    amount: int
+    if_wounded: bool
+
+
+class EffectStep(TypedDict, total=False):
+    draw: int | EffectParameters
+    heal: int | EffectParameters
+    log: str
+    log_if_healed: str
+
+
+class EffectConfig(TypedDict, total=False):
+    display_name: str
+    needs_target: bool
+    condition: dict[str, str]
+    condition_fail_msg: str
+    condition_fail_action: str
+    scope: str
+    wuxie: bool
+    wuxie_target: str
+    wuxie_per_target: bool
+    discard_after: bool
+    steps: list[EffectStep]
 
 
 class DataDrivenCardEffect(CardEffect):
@@ -28,7 +58,7 @@ class DataDrivenCardEffect(CardEffect):
     复杂卡牌（杀、决斗、南蛮等）仍使用手写子类。
     """
 
-    def __init__(self, card_name: str, config: dict[str, Any]):
+    def __init__(self, card_name: str, config: EffectConfig):
         self._card_name = card_name
         self._config = config
         self._display_name = config.get("display_name", card_name)
@@ -37,7 +67,9 @@ class DataDrivenCardEffect(CardEffect):
     def needs_target(self) -> bool:
         return self._config.get("needs_target", False)
 
-    def can_use(self, engine, player, card, targets):
+    def can_use(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> tuple[bool, str]:
         cond = self._config.get("condition")
         if cond:
             if not self._check_condition(cond, engine, player, targets):
@@ -45,7 +77,9 @@ class DataDrivenCardEffect(CardEffect):
                 return False, msg
         return True, ""
 
-    def resolve(self, engine, player, card, targets):
+    def resolve(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> bool:
         # 条件检查
         cond = self._config.get("condition")
         if cond:
@@ -97,7 +131,7 @@ class DataDrivenCardEffect(CardEffect):
 
     # ==================== 内部 ====================
 
-    def _resolve_all_alive(self, engine, player, card):
+    def _resolve_all_alive(self, engine: GameEngine, player: Player, card: Card) -> None:
         """桃园结义类：遍历所有存活角色"""
         wuxie_per_target = self._config.get("wuxie_per_target", False)
 
@@ -118,12 +152,12 @@ class DataDrivenCardEffect(CardEffect):
 
             self._execute_steps(engine, player, p)
 
-    def _execute_steps(self, engine, source_player, current_target):
+    def _execute_steps(self, engine: GameEngine, source_player: Player, current_target: Player) -> None:
         """执行步骤列表"""
         for step in self._config.get("steps", []):
             self._exec_step(step, engine, source_player, current_target)
 
-    def _exec_step(self, step, engine, player, target):
+    def _exec_step(self, step: EffectStep, engine: GameEngine, player: Player, target: Player) -> None:
         """执行单个步骤"""
         # draw
         if "draw" in step:
@@ -171,16 +205,16 @@ class DataDrivenCardEffect(CardEffect):
                 msg = msg.replace("{target}", target.name)
                 engine.log_event("effect", msg)
 
-    def _check_condition(self, cond, engine, player, targets):
+    def _check_condition(self, cond: dict[str, str], engine: GameEngine, player: Player, targets: list[Player]) -> bool:
         """检查条件"""
         check = cond.get("check", "")
         if check == "hp_below_max":
             return player.hp < player.max_hp
         if check == "has_target_cards":
-            return targets and targets[0].has_any_card()
+            return bool(targets) and targets[0].has_any_card()
         return True
 
-    def _resolve_player(self, ref, player, target):
+    def _resolve_player(self, ref: str, player: Player, target: Player) -> Player:
         """解析玩家引用"""
         if ref == "self":
             return player
@@ -191,7 +225,7 @@ class DataDrivenCardEffect(CardEffect):
         return player
 
 
-def load_card_effects_config() -> dict[str, dict[str, Any]]:
+def load_card_effects_config() -> dict[str, EffectConfig]:
     """从 data/card_effects.json 加载卡牌效果配置
 
     Returns:

@@ -90,8 +90,7 @@ class PlayerPanel(Static, can_focus=True):
         if p.hero and hasattr(p.hero, "skills"):
             lines = [f"【{p.hero.name}】 {p.hero.kingdom.chinese_name}"]
             for s in p.hero.skills:
-                desc = getattr(s, "description", s.name)
-                lines.append(f"  ▸ 【{s.name}】{desc}")
+                lines.append(f"  ▸ 【{s.display_name}】{s.display_description}")
             self.tooltip = "\n".join(lines)
 
     def render(self) -> str:
@@ -212,13 +211,16 @@ class PlayerPanel(Static, can_focus=True):
 
     def _hp_flash_restore(self, css_cls: str) -> None:
         """恢复 HP 闪烁 (P2-1)"""
+        def clear_flash() -> None:
+            self.remove_class(css_cls)
+
         try:
             self.styles.animate(
                 "opacity",
                 value=1.0,
                 duration=0.3,
                 easing="in_out_cubic",
-                on_complete=lambda: self.remove_class(css_cls),
+                on_complete=clear_flash,
             )
         except Exception:
             self.remove_class(css_cls)

@@ -8,9 +8,12 @@ M1-T03: 将 engine.py 中所有 self.ui.ask_for_* 调用
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from ui.protocol import GameUI
+
     from .card import Card, CardSuit
     from .engine import GameEngine
     from .player import Player
@@ -116,12 +119,12 @@ class DefaultRequestHandler(RequestHandler):
     从 engine.py 提取到此处统一管理。
     """
 
-    def __init__(self, engine: GameEngine):
+    def __init__(self, engine: GameEngine) -> None:
         self.engine = engine
 
     # ---------- 内部工具 ----------
 
-    def _get_ui(self):
+    def _get_ui(self) -> GameUI | None:
         return self.engine.ui
 
     # ---------- 出闪 ----------
@@ -233,7 +236,8 @@ class DefaultRequestHandler(RequestHandler):
 
         ui = self._get_ui()
         if ui and hasattr(ui, "choose_card_to_show"):
-            return ui.choose_card_to_show(player)
+            choose_card = cast("Callable[[Player], Card | None]", ui.choose_card_to_show)
+            return choose_card(player)
 
         return player.hand[0]
 
@@ -247,7 +251,10 @@ class DefaultRequestHandler(RequestHandler):
 
         ui = self._get_ui()
         if ui and hasattr(ui, "choose_card_to_discard_for_huogong"):
-            return ui.choose_card_to_discard_for_huogong(player, suit)
+            choose_card = cast(
+                "Callable[[Player, CardSuit], Card | None]", ui.choose_card_to_discard_for_huogong
+            )
+            return choose_card(player, suit)
 
         return matching[0]
 
@@ -274,7 +281,7 @@ class DefaultRequestHandler(RequestHandler):
 
         if player.is_ai:
 
-            def card_priority(c) -> int:
+            def card_priority(c: Card) -> int:
                 if c.name == CardName.TAO:
                     return 0
                 elif c.name == CardName.SHAN:
@@ -305,7 +312,8 @@ class DefaultRequestHandler(RequestHandler):
 
         ui = self._get_ui()
         if ui and hasattr(ui, "ask_zhuque_convert"):
-            return ui.ask_zhuque_convert(player)
+            ask_convert = cast("Callable[[Player], bool]", ui.ask_zhuque_convert)
+            return ask_convert(player)
 
         return False
 
@@ -356,7 +364,10 @@ class DefaultRequestHandler(RequestHandler):
 
         ui = self._get_ui()
         if ui and hasattr(ui, "request_skill_card"):
-            return ui.request_skill_card(player, skill_name, candidates)
+            choose_card = cast(
+                "Callable[[Player, str, list[Card]], Card | None]", ui.request_skill_card
+            )
+            return choose_card(player, skill_name, candidates)
 
         # 无 UI 回退：自动选第一张
         return candidates[0]

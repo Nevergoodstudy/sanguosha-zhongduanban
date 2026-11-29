@@ -484,7 +484,7 @@ class CardResolver:
         )
         return True
 
-    def use_shandian(self, player: Player, card: Card, targets: list[Player] = None) -> bool:
+    def use_shandian(self, player: Player, card: Card, targets: list[Player] | None = None) -> bool:
         """使用闪电"""
         ctx = self.ctx
         for c in player.judge_area:

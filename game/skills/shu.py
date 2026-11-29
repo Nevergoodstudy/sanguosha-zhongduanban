@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from i18n import t as _t
 
+from ..enums import GamePhase
 from .registry import skill_handler
 
 if TYPE_CHECKING:
@@ -36,7 +37,7 @@ def handle_rende(
     engine: GameEngine,
     targets: list[Player] | None = None,
     cards: list[Card] | None = None,
-    **kwargs,
+    **kwargs: object,
 ) -> bool:
     """仁德：将任意数量的手牌交给其他角色，每回合给出第二张牌时回复1点体力"""
     if not targets or not cards:
@@ -72,7 +73,7 @@ def handle_rende(
 
 
 @skill_handler("jijiang")
-def handle_jijiang(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_jijiang(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """激将：主公技，让其他蜀势力角色代替出杀"""
     from ..card import CardName
     from ..hero import Kingdom
@@ -84,20 +85,12 @@ def handle_jijiang(player: Player, engine: GameEngine, **kwargs) -> bool:
     for other in engine.get_other_players(player):
         if other.hero and other.hero.kingdom == Kingdom.SHU:
             sha_cards = other.get_cards_by_name(CardName.SHA)
-            if sha_cards:
-                if other.is_ai:
-                    card = sha_cards[0]
-                    other.remove_card(card)
-                    engine.deck.discard([card])
-                    engine.log_event("skill", _t("skill_msg.jijiang", name=other.name))
-                    return True
-                else:
-                    result = engine.request_handler.ask_for_jijiang(other)
-                    if result:
-                        other.remove_card(result)
-                        engine.deck.discard([result])
-                        engine.log_event("skill", _t("skill_msg.jijiang", name=other.name))
-                        return True
+            if not sha_cards:
+                continue
+            card = sha_cards[0] if other.is_ai else engine.request_handler.ask_for_jijiang(other)
+            if card and engine.respond_with_card(other, card, "sha"):
+                engine.log_event("skill", _t("skill_msg.jijiang", name=other.name))
+                return True
 
     return False
 
@@ -106,8 +99,23 @@ def handle_jijiang(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("wusheng")
-def handle_wusheng(player: Player, engine: GameEngine, card: Card | None = None, **kwargs) -> bool:
+def handle_wusheng(player: Player, engine: GameEngine, card: Card | None = None, **kwargs: object) -> bool:
     """武圣：可以将红色牌当杀使用或打出（转化技能，在请求杀/闪时自动检查）"""
+    return True
+
+
+@skill_handler("yijue")
+def handle_yijue(player: Player, engine: GameEngine, **kwargs: object) -> bool:
+    """整军：手牌少于体力时补一张牌。"""
+    if engine.current_player is not player or engine.phase is not GamePhase.PLAY:
+        return False
+    if player.hand_count >= player.hp:
+        return False
+    cards = engine.deck.draw()
+    if not cards:
+        return False
+    player.draw_cards(cards)
+    engine.log_event("skill", _t("skill_msg.yijue", name=player.name))
     return True
 
 
@@ -115,7 +123,7 @@ def handle_wusheng(player: Player, engine: GameEngine, card: Card | None = None,
 
 
 @skill_handler("paoxiao")
-def handle_paoxiao(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_paoxiao(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """咆哮：锁定技，出牌阶段使用杀无次数限制（在can_use_sha中自动检查）"""
     return True
 
@@ -124,7 +132,7 @@ def handle_paoxiao(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("guanxing")
-def handle_guanxing(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_guanxing(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """观星：准备阶段，观看牌堆顶X张牌（X为存活角色数，最多5张）"""
     alive_count = len(engine.get_alive_players())
     look_count = min(5, alive_count)
@@ -151,7 +159,7 @@ def handle_guanxing(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("kongcheng")
-def handle_kongcheng(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_kongcheng(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """空城：锁定技，若没有手牌，不是杀和决斗的合法目标"""
     return player.hand_count == 0
 
@@ -160,8 +168,18 @@ def handle_kongcheng(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("longdan")
-def handle_longdan(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_longdan(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """龙胆：可以将杀当闪使用或打出，或将闪当杀使用或打出（转化技能）"""
+    return True
+
+
+@skill_handler("yajiao")
+def handle_yajiao(player: Player, engine: GameEngine, **kwargs: object) -> bool:
+    """蓄势：从尚未耗尽的摸牌堆补充最后一张打出的响应牌。"""
+    if not engine.deck.draw_pile:
+        return False
+    player.draw_cards(engine.deck.draw())
+    engine.log_event("skill", _t("skill_msg.yajiao", name=player.name))
     return True
 
 
@@ -169,13 +187,13 @@ def handle_longdan(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("mashu")
-def handle_mashu(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_mashu(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """马术：锁定技，计算与其他角色的距离-1（在距离计算时自动生效）"""
     return True
 
 
 @skill_handler("tieji")
-def handle_tieji(player: Player, engine: GameEngine, target: Player = None, **kwargs) -> bool:
+def handle_tieji(player: Player, engine: GameEngine, target: Player | None = None, **kwargs: object) -> bool:
     """铁骑：使用杀指定目标后，可以进行判定，若结果为红色，目标不能使用闪"""
     if target is None:
         return False
@@ -195,7 +213,7 @@ def handle_tieji(player: Player, engine: GameEngine, target: Player = None, **kw
 
 
 @skill_handler("jizhi")
-def handle_jizhi(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_jizhi(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """集智：使用非延时锦囊牌时，可以摸一张牌"""
     cards = engine.deck.draw(1)
     player.draw_cards(cards)
@@ -204,7 +222,7 @@ def handle_jizhi(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("qicai")
-def handle_qicai(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_qicai(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """奇才：锁定技，使用锦囊牌无距离限制（在使用锦囊牌时自动生效）"""
     return True
 
@@ -213,7 +231,7 @@ def handle_qicai(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("liegong")
-def handle_liegong(player: Player, engine: GameEngine, target: Player = None, **kwargs) -> bool:
+def handle_liegong(player: Player, engine: GameEngine, target: Player | None = None, **kwargs: object) -> bool:
     """烈弓：使用杀时，若目标手牌数>=你体力值或<=你攻击范围，其不能闪避"""
     if not target:
         return False
@@ -233,7 +251,7 @@ def handle_liegong(player: Player, engine: GameEngine, target: Player = None, **
 
 @skill_handler("kuanggu")
 def handle_kuanggu(
-    player: Player, engine: GameEngine, target: Player = None, damage: int = 1, **kwargs
+    player: Player, engine: GameEngine, target: Player | None = None, damage: int = 1, **kwargs: object
 ) -> bool:
     """狂骨：对距离1以内的角色造成伤害后回复1点体力"""
     if not target:
@@ -253,10 +271,12 @@ SHU_HANDLERS: dict[str, Callable[..., bool]] = {
     "rende": handle_rende,
     "jijiang": handle_jijiang,
     "wusheng": handle_wusheng,
+    "yijue": handle_yijue,
     "paoxiao": handle_paoxiao,
     "guanxing": handle_guanxing,
     "kongcheng": handle_kongcheng,
     "longdan": handle_longdan,
+    "yajiao": handle_yajiao,
     "mashu": handle_mashu,
     "tieji": handle_tieji,
     "jizhi": handle_jizhi,

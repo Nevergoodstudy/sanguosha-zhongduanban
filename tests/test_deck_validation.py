@@ -22,7 +22,7 @@ def test_bundled_content_references():
         for skill in hero.skills
         if skill.id not in handlers and skills.get_dsl(skill.id) is None
     }
-    assert not unresolved - {"yijue", "yajiao"}
+    assert not unresolved
 
     cards = json.loads((root / "data/cards.json").read_text(encoding="utf-8"))
     definitions = [card["id"] for group in cards.values() for card in group]

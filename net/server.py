@@ -19,10 +19,14 @@ from dataclasses import dataclass, field
 from threading import Event
 from typing import TYPE_CHECKING, Any
 
+from websockets.typing import Origin
+
 from pydantic import ValidationError
 from websockets.exceptions import ConnectionClosed
 
 if TYPE_CHECKING:
+    import ssl
+
     from websockets.asyncio.server import ServerConnection
 
 from i18n import t as _t
@@ -132,7 +136,7 @@ class GameServer:
 
     def __init__(
         self,
-        host: str = "0.0.0.0",
+        host: str = "127.0.0.1",
         port: int = 8765,
         rate_limit_window: float = RATE_LIMIT_WINDOW,
         rate_limit_max_msgs: int = RATE_LIMIT_MAX_MSGS,
@@ -198,7 +202,7 @@ class GameServer:
         """获取客户端 IP 地址"""
         try:
             peername = websocket.transport.get_extra_info("peername")
-            if peername:
+            if peername and isinstance(peername[0], str):
                 return peername[0]
         except Exception:
             pass
@@ -308,9 +312,11 @@ class GameServer:
         """
         return self._rate_limiter.check(player.player_id)
 
-    async def _handle_message(self, websocket: ServerConnection, raw: str) -> None:
+    async def _handle_message(self, websocket: ServerConnection, raw: str | bytes) -> None:
         """路由消息到对应处理器（含 Pydantic 校验）"""
         pid = self.ws_to_player.get(websocket)
+        if pid is None:
+            return
         player = self.connections.get(pid)
         if not player:
             return
@@ -488,12 +494,12 @@ class GameServer:
         loop = asyncio.get_running_loop()
         count = room.max_players if room.ai_fill else len(names)
 
-        def ask(pid, kind, options):
+        def ask(pid: int, kind: str, options: dict) -> dict:
             return asyncio.run_coroutine_threadsafe(
                 self._request(room, pid, kind, options), loop
             ).result()
 
-        def sync(messages):
+        def sync(messages: dict[int, ServerMsg]) -> None:
             asyncio.run_coroutine_threadsafe(self._publish_views(room, messages), loop).result()
 
         try:
@@ -718,8 +724,8 @@ class GameServer:
             await asyncio.sleep(self._heartbeat_timeout / 2)
             now = time.time()
             stale: list[int] = []
-            for pid, player in list(self.connections.items()):
-                if now - player.last_heartbeat > self._heartbeat_timeout:
+            for pid, connection in list(self.connections.items()):
+                if now - connection.last_heartbeat > self._heartbeat_timeout:
                     stale.append(pid)
             for pid in stale:
                 player = self.connections.get(pid)
@@ -753,7 +759,7 @@ class GameServer:
         finally:
             await self._unregister(websocket)
 
-    def _build_ssl_context(self):
+    def _build_ssl_context(self) -> ssl.SSLContext | None:
         """构建 SSL 上下文 (如果配置了证书)。"""
         if not self._ssl_cert or not self._ssl_key:
             return None
@@ -766,23 +772,19 @@ class GameServer:
 
     def _check_origin(self, websocket: ServerConnection) -> bool:
         """检查 WebSocket 握手中的 Origin 头。"""
+        origin = websocket.request.headers.get("Origin") if websocket.request else None
         if not self._origin_validator.is_enabled:
-            return not self.lan_preview or websocket.request.headers.get("Origin") is None
-        origin = None
-        try:
-            origin = websocket.request.headers.get("Origin")
-        except Exception:
-            pass
+            return not self.lan_preview or origin is None
         if not self._origin_validator.is_allowed(origin):
             logger.warning(f"Origin 验证失败: {origin}")
             return False
         return True
 
-    def _get_serve_origins(self) -> list[str] | None:
+    def _get_serve_origins(self) -> list[Origin] | None:
         """为 websockets.serve 提供 origins 参数。"""
         if not self._origin_validator.is_enabled:
             return None
-        return list(self._origin_validator.allowed_origins)
+        return [Origin(origin) for origin in self._origin_validator.allowed_origins]
 
     async def start(self) -> None:
         """启动服务端"""
@@ -839,7 +841,7 @@ class GameServer:
 # ==================== CLI 入口 ====================
 
 
-def main():
+def main() -> None:
     """命令行启动服务端"""
     import argparse
 

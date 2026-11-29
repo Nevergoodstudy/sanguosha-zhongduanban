@@ -156,6 +156,7 @@ class GameController:
 
     def _auto_choose_heroes_for_ai(self, used_heroes: list[str]) -> dict[int, str]:
         """为AI玩家自动选择武将"""
+        assert self.engine is not None
         all_heroes = self.engine.hero_repo.get_all_heroes()
         available = [h for h in all_heroes if h.id not in used_heroes]
 
@@ -190,6 +191,7 @@ class GameController:
         elif identity == Identity.SPY:
             preferred = [h for h in available if h.max_hp >= 4 or len(h.skills) >= 2]
 
+        assert self.engine is not None
         if preferred:
             return self.engine.rng.choice(preferred)
         return self.engine.rng.choice(available)
@@ -240,7 +242,7 @@ class GameController:
                 "controller.round_header",
                 round=self.engine.round_count,
                 player=player.name,
-                hero=player.hero.name,
+                hero=player.hero.name if player.hero else "???",
             )
         )
         self.ui.show_log("════════════════════════")
@@ -405,6 +407,7 @@ class GameController:
 
     def _check_card_usable(self, player: Player, card: Card) -> bool:
         """检查卡牌是否可以使用"""
+        assert self.engine is not None
         if card.card_type == CardType.EQUIPMENT:
             return True
         if card.name == CardName.SHA:
@@ -438,7 +441,9 @@ class GameController:
 
     def _update_playable_mask(self, player: Player) -> None:
         """计算可出牌掩码并存入 engine，供 UI 读取。"""
-        if self.engine and self.engine.phase == GamePhase.PLAY:
+        if self.engine is None:
+            return
+        if self.engine.phase == GamePhase.PLAY:
             self.engine._playable_mask = self.get_playable_mask(player)
         else:
             self.engine._playable_mask = []
@@ -568,7 +573,7 @@ class GameController:
                 self.ui.show_log(_t("controller.choose_discard_cards"))
                 cards = await self._select_cards_for_skill(player, 1, len(player.hand))
                 if cards:
-                    self.engine.skill_system.use_skill(skill_id, player, cards=cards)
+                    self.engine.use_active_skill(skill_id, player, cards=cards)
         elif skill_id == "rende":
             if player.hand:
                 cards = await self._select_cards_for_skill(player, 1, len(player.hand))
@@ -578,7 +583,7 @@ class GameController:
                         player, others, _t("controller.choose_give_target")
                     )
                     if target:
-                        self.engine.skill_system.use_skill(
+                        self.engine.use_active_skill(
                             skill_id, player, targets=[target], cards=cards
                         )
         elif skill_id == "fanjian":
@@ -591,9 +596,12 @@ class GameController:
                         player, others, _t("controller.choose_fanjian_target")
                     )
                     if target:
-                        self.engine.skill_system.use_skill(
+                        self.engine.use_active_skill(
                             skill_id, player, targets=[target], cards=[card]
                         )
+
+        else:
+            self.engine.use_active_skill(skill_id, player)
 
     async def _select_cards_for_skill(
         self, player: Player, min_count: int, max_count: int

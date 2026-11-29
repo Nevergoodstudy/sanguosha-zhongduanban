@@ -105,7 +105,7 @@ class ServerMsg:
         )
 
     @classmethod
-    def from_json(cls, raw: str) -> ServerMsg:
+    def from_json(cls, raw: str | bytes) -> ServerMsg:
         """从 JSON 字符串反序列化"""
         obj = json.loads(raw)
         return cls(
@@ -182,7 +182,7 @@ class ServerMsg:
         cls,
         request_type: str,
         player_id: int,
-        options: dict[str, Any] = None,
+        options: dict[str, Any] | None = None,
         timeout: float = 30.0,
     ) -> ServerMsg:
         """请求玩家输入"""
@@ -197,7 +197,7 @@ class ServerMsg:
         )
 
     @classmethod
-    def game_over(cls, winner: str, reason: str, stats: dict[str, Any] = None) -> ServerMsg:
+    def game_over(cls, winner: str, reason: str, stats: dict[str, Any] | None = None) -> ServerMsg:
         return cls(
             type=MsgType.GAME_OVER,
             data={
@@ -259,7 +259,7 @@ class ClientMsg:
         )
 
     @classmethod
-    def from_json(cls, raw: str) -> ClientMsg:
+    def from_json(cls, raw: str | bytes) -> ClientMsg:
         """从 JSON 字符串反序列化"""
         obj = json.loads(raw)
         return cls(
@@ -318,7 +318,7 @@ class ClientMsg:
 
     @classmethod
     def game_action(
-        cls, player_id: int, action_type: str, action_data: dict[str, Any] = None
+        cls, player_id: int, action_type: str, action_data: dict[str, Any] | None = None
     ) -> ClientMsg:
         """玩家主动操作 (出牌/技能/弃牌/结束)"""
         return cls(
@@ -336,7 +336,7 @@ class ClientMsg:
         player_id: int,
         request_type: str,
         accepted: bool = False,
-        response_data: dict[str, Any] = None,
+        response_data: dict[str, Any] | None = None,
     ) -> ClientMsg:
         """玩家响应请求 (出闪/出杀/出桃等)"""
         return cls(

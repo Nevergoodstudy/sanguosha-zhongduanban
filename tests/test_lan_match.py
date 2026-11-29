@@ -30,10 +30,11 @@ async def test_two_lan_players_finish_and_can_restore_their_prompt(monkeypatch):
                 engine.deck.draw_pile.remove(card)
                 seat.hand.append(card)
         opponent.hp = 1
-        irrelevant = [c for c in engine.deck.draw_pile if c.name == CardName.SHAN][:4]
-        for card in irrelevant:
+        # Cover two turn draws, Yingzi's extra draw, and two Wuzhong draws.
+        safe_draws = [card for card in engine.deck.draw_pile if card.name == CardName.SHAN][:5]
+        for card in safe_draws:
             engine.deck.draw_pile.remove(card)
-        engine.deck.draw_pile.extend(irrelevant)
+        engine.deck.draw_pile.extend(safe_draws)
 
     monkeypatch.setattr(GameEngine, "start_game", start_with_reproducible_hand)
     server = GameServer(host="127.0.0.1", port=0, lan_preview=True)
@@ -145,3 +146,37 @@ async def test_two_lan_players_finish_and_can_restore_their_prompt(monkeypatch):
         await asyncio.gather(*tasks)
         server.stop()
         await asyncio.wait_for(listening, 5)
+
+
+def test_lan_skill_uses_selected_hand_position_and_rejects_partial_targets():
+    from dataclasses import replace
+
+    from game.actions import UseSkillAction
+    from game.enums import GamePhase
+    from net.match import LanMatch
+
+    replies = iter([
+        {"action_type": "use_skill", "skill_id": "rende", "target_ids": [1], "card_ids": [1]},
+        {"action_type": "end_turn"},
+    ])
+    match = LanMatch({10: "甲", 11: "乙"}, 2, lambda *_: next(replies), lambda _: None, lambda: False)
+    engine = match.engine
+    player, recipient = engine.players
+    engine.choose_heroes({player.id: "liubei", recipient.id: "sunquan"})
+    engine.start_game()
+    engine.current_player_index = 0
+    engine.phase = GamePhase.PLAY
+    first = engine.deck.draw(1)[0]
+    second = replace(first)
+    player.hand[:] = [first, second]
+    for target_ids, card_ids in [([1, 99], [id(second)]), ([1], [id(second), -1])]:
+        assert not engine.execute_action(
+            UseSkillAction(player.id, skill_id="rende", target_ids=target_ids, card_ids=card_ids)
+        )
+    assert not engine.action_log
+    match._play(player)
+    assert player.hand[0] is first
+    assert recipient.hand[-1] is second
+    assert engine.action_log[0]["data"] == {
+        "type": "USE_SKILL", "skill_id": "rende", "target_ids": [1], "card_ids": [second.id]
+    }

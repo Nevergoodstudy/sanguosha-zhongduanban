@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 @skill_handler("wushuang")
-def handle_wushuang(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_wushuang(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """无双：锁定技，使用杀需要两张闪，决斗需要两张杀（此技能在杀/决斗结算时自动生效）"""
     return True
 
@@ -35,9 +35,12 @@ def handle_wushuang(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 @skill_handler("qingnang")
 def handle_qingnang(
-    player: Player, engine: GameEngine, target: Player = None, cards: list = None, **kwargs
+    player: Player, engine: GameEngine, target: Player | None = None, cards: list[Card] | None = None,
+    *, targets: list[Player] | None = None, **kwargs: object
 ) -> bool:
     """青囊：出牌阶段限一次，弃置一张手牌，令一名角色回复1点体力"""
+    if target is None and targets:
+        target = targets[0]
     if not cards or not target:
         return False
 
@@ -56,7 +59,7 @@ def handle_qingnang(
 
 
 @skill_handler("jijiu")
-def handle_jijiu(player: Player, engine: GameEngine, card: Card = None, **kwargs) -> bool:
+def handle_jijiu(player: Player, engine: GameEngine, card: Card | None = None, **kwargs: object) -> bool:
     """急救：回合外，可以将一张红色牌当【桃】使用（转化技能，在濒死求桃时检查）"""
     return True
 
@@ -66,9 +69,12 @@ def handle_jijiu(player: Player, engine: GameEngine, card: Card = None, **kwargs
 
 @skill_handler("lijian")
 def handle_lijian(
-    player: Player, engine: GameEngine, targets: list[Player] = None, card: Card = None, **kwargs
+    player: Player, engine: GameEngine, targets: list[Player] | None = None, card: Card | None = None,
+    *, cards: list[Card] | None = None, **kwargs: object
 ) -> bool:
     """离间：出牌阶段限一次，弃一牌令两名男性角色决斗"""
+    if card is None and cards:
+        card = cards[0]
     if not card or not targets or len(targets) < 2:
         return False
 
@@ -86,7 +92,7 @@ def handle_lijian(
 
 
 @skill_handler("biyue")
-def handle_biyue(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_biyue(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """闭月：结束阶段摸一张牌"""
     cards = engine.deck.draw(1)
     player.draw_cards(cards)

@@ -23,7 +23,7 @@ class CardEffectRegistry:
     手写 Effect 优先，数据驱动补充未注册的卡牌。
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._effects: dict[str, CardEffect] = {}
         self._data_driven_count: int = 0
 
