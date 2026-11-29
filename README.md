@@ -4,13 +4,13 @@
 
 在终端打一局三国题材的身份卡牌游戏。选武将、用手牌和技能推进回合，按主公、忠臣、反贼或内奸的目标争取胜利。支持 **2–8 人单机身份局**、**三档 AI** 和 **键盘练习局**。
 
-[下载三平台候选版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1) · [新手指南](docs/playing.md) · [战报与局域网内测](#战报与局域网内测) · [更新记录](CHANGELOG.md)
+[下载三平台正式版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest) · [新手指南](docs/playing.md) · [战报与局域网内测](#战报与局域网内测) · [更新记录](CHANGELOG.md)
 
 ## 快速开始
 
 ### 下载独立运行包
 
-独立包无需安装 Python。下载与你的系统对应的文件和 `SHA256SUMS.txt`，在终端进入文件所在目录运行。[三平台候选版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1)
+独立包无需安装 Python。下载与你的系统对应的文件和 `SHA256SUMS.txt`，在终端进入文件所在目录运行。[三平台正式版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest)
 
 | 平台 | 文件 | 启动方式 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | Windows x64 | `sanguosha-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-windows-amd64.exe` |
 | Linux x64 | `sanguosha-linux-amd64` | `chmod +x sanguosha-linux-amd64`，然后运行 `./sanguosha-linux-amd64` |
 
-Windows 候选包已在 GitHub runner 上完成键盘练习，实体机与跨设备联机仍待验收。[验证范围](docs/research/phase-1-3-candidate.md) · [11 月 26 日 Apple Silicon 正式版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/macos-2026.11.26)
+发布包已在 Apple Silicon 实机和 GitHub Windows runner 上完成键盘练习。局域网联机以预览功能提供。[验证范围](docs/research/phase-1-3-candidate.md)
 
 ### 从源码运行
 
@@ -136,7 +136,7 @@ python tools/macos_smoke.py dist/sanguosha-4.0.0-macos-arm64
 
 构建脚本保留已有同名成品。用 `--output-dir` 指定新目录或用 `--name` 更换名称。为 Python 发行包安装 `build` 后运行 `pyproject-build`。
 
-构建候选包的提交 `32b9026` 在本机通过 1,577 项测试。GitHub Actions 的三平台构建、六组 Python 测试、MyPy 和安全扫描通过。[跨平台 CI](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220254356) · [Windows 成品练习](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220718313)
+发布包沿用提交 `32b9026` 的已验收成品，该提交在本机通过 1,577 项测试。合并后的主分支通过六组 Python 测试、MyPy、安全扫描以及三个平台的打包与 LAN 冒烟。[主分支 CI](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46221732226) · [Windows 成品练习](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220718313)
 
 欢迎通过 Issue 提交反馈。涉及对局行为时，可以附上系统版本、复现步骤和相关战报。[贡献指南](CONTRIBUTING.md) · [提交 Issue](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/issues/new)
 

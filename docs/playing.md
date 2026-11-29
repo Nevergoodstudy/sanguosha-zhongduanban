@@ -1,6 +1,6 @@
 # 新手指南
 
-[项目首页](../README.md) · [macOS、Windows、Linux 候选版下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1)
+[项目首页](../README.md) · [macOS、Windows、Linux 正式版下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest)
 
 ## 先打一局练习
 

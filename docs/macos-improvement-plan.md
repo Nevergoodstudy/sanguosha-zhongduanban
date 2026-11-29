@@ -8,7 +8,7 @@
 
 ## 2026 年 11 月 26 日实施与验收
 
-新版 [Apple Silicon 可执行文件](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/macos-2026.11.26) 已交付到原项目。先前的 Mac 和 Windows 成品仍可使用。源码已同步到原项目供继续维护。
+本文记录 2026 年 11 月 26 日的 Apple Silicon 交付。当前 Apple Silicon 可执行文件随三平台终端版提供。[正式下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest)
 
 | 工作包 | 本次结果与验证范围 |
 |---|---|

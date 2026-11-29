@@ -5,14 +5,14 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## 4.0.0 跨平台候选版 · 2026-11-29
+## 4.0.0 跨平台正式版 · 2026-11-29
 
 - 练习局可以按回合保存与恢复。结算后，保存和导出的战报使用同一个对局 ID，保留动作顺序。
 - 优化 80×24 终端布局，让战斗日志、手牌和结束出牌按钮保持可见。制衡和仁德可在提交前取消选牌或选目标。
 - 终端、AI 和局域网共用出牌、响应、弃牌与主动技能的结算入口。Windows 终端支持联机命令输入。
 - 同一提交生成 Apple Silicon Mac、Windows x64 和 Linux x64 独立运行包。Apple Silicon 本机和 Windows runner 均完成键盘练习、结算和战报导出。
 
-[下载候选版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1) · [验收记录](docs/research/phase-1-3-candidate.md)
+[下载 4.0.0](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29) · [验收记录](docs/research/phase-1-3-candidate.md)
 
 ## Apple Silicon 更新 - 2026-11-26
 

@@ -19,7 +19,7 @@
 
 三平台两组 Python 版本共六项测试任务通过。MyPy 仍报告 294 项错误，Bandit 仍报告默认监听全部网卡。[测试记录](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/45935444260)
 
-正式双端发行还需完成干净 Windows 真机的下载、字体和首次启动验收，并核对代码与随包内容的分发依据。[现有 Apple Silicon 正式下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/macos-2026.11.26)
+本阶段记录了 Windows runner 的验收范围。当前 Apple Silicon、Windows 和 Linux 包统一从三平台终端版发行页下载。[正式下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest) · [后续实机验收范围](phase-1-3-candidate.md#待完成的验收)
 
 ## 可编辑 PowerPoint
 
