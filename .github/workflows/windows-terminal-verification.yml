@@ -27,7 +27,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sanguosha-windows-amd64
-          run-id: 46217220981
+          run-id: 46220254356
           github-token: ${{ github.token }}
           path: candidate
       - run: 'python -m pip install --only-binary=:all: pywinpty==3.1.2'
@@ -42,6 +42,7 @@ jobs:
           import json
           import os
           import re
+          import subprocess
           import time
           from pathlib import Path
           from tempfile import TemporaryDirectory
@@ -49,7 +50,7 @@ jobs:
           from winpty import PTY
 
           binary = Path("candidate/sanguosha-windows-amd64.exe").resolve()
-          checksum = "0d2f6f8284e99b62d8fe04821c950914a05a1c18db0447232c81d6ae4e8150af"
+          checksum = "be6962f2bc21898c46a9194e6ad2eb01841a75db8104e547955fcd79c22e72e7"
           if hashlib.sha256(binary.read_bytes()).hexdigest() != checksum:
               raise SystemExit("Candidate checksum mismatch")
 
@@ -100,5 +101,15 @@ jobs:
                   raise RuntimeError("Expected a completed practice victory for version 4.0.0")
               if sum(event["kind"] == "dodge" for event in result["events"]) != 2:
                   raise RuntimeError("Expected both successful dodge responses in the report")
-              print("Windows candidate completed the keyboard practice and persisted the report.")
+              actions = result["actions"]
+              if not result["match_id"] or [action["sequence"] for action in actions] != list(range(1, len(actions) + 1)):
+                  raise RuntimeError("Expected a match ID and a contiguous action sequence")
+              exported = subprocess.run(
+                  [str(binary), "--latest-report"], cwd=directory,
+                  capture_output=True, encoding="utf-8", check=True,
+              )
+              report = json.loads(exported.stdout)
+              if report["match_id"] != result["match_id"] or report["actions"] != actions:
+                  raise RuntimeError("The exported report should match the saved match ID and actions")
+              print("Windows candidate completed the keyboard practice and verified the saved and exported report.")
           PY
