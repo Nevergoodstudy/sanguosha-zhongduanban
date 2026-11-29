@@ -27,7 +27,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sanguosha-windows-amd64
-          run-id: 46161023374
+          run-id: 46217220981
           github-token: ${{ github.token }}
           path: candidate
       - run: 'python -m pip install --only-binary=:all: pywinpty==3.1.2'
@@ -49,7 +49,7 @@ jobs:
           from winpty import PTY
 
           binary = Path("candidate/sanguosha-windows-amd64.exe").resolve()
-          checksum = "6a58aca7d4aec75a3e09cfef0f125d20f62ace0e83e616e22589dbbe9e0936fd"
+          checksum = "0d2f6f8284e99b62d8fe04821c950914a05a1c18db0447232c81d6ae4e8150af"
           if hashlib.sha256(binary.read_bytes()).hexdigest() != checksum:
               raise SystemExit("Candidate checksum mismatch")
 
