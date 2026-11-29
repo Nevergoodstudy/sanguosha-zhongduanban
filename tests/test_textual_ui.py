@@ -245,6 +245,8 @@ async def _wait_until(pilot, condition):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("hero_id,skill_id", [("sunquan", "zhiheng"), ("liubei", "rende")])
 async def test_active_skill_collects_choices_and_cancellation_keeps_game_state(hero_id, skill_id):
+    from textual.widgets import Button
+
     from game.skill import SkillSystem
     from ui.textual_ui.modals.discard_modal import DiscardModal
     from ui.textual_ui.modals.target_modal import TargetSelectModal
@@ -265,8 +267,12 @@ async def test_active_skill_collects_choices_and_cancellation_keeps_game_state(h
         await pilot.click("#btn-skill")
         await _wait_until(pilot, lambda: isinstance(app.screen, DiscardModal))
         if skill_id == "rende":
-            await pilot.click("#dcard-1")
-            await pilot.click("#btn-confirm-discard")
+            app.screen.query_one("#dcard-1", Button).focus()
+            await pilot.press("enter")
+            confirm = app.screen.query_one("#btn-confirm-discard", Button)
+            await _wait_until(pilot, lambda: not confirm.disabled)
+            confirm.focus()
+            await pilot.press("enter")
             await _wait_until(pilot, lambda: isinstance(app.screen, TargetSelectModal))
         await pilot.press("escape")
         await _wait_until(pilot, lambda: screen._play_request is not None)
@@ -277,8 +283,12 @@ async def test_active_skill_collects_choices_and_cancellation_keeps_game_state(h
 
         await pilot.click("#btn-skill")
         await _wait_until(pilot, lambda: isinstance(app.screen, DiscardModal))
-        await pilot.click("#dcard-1")
-        await pilot.click("#btn-confirm-discard")
+        app.screen.query_one("#dcard-1", Button).focus()
+        await pilot.press("enter")
+        confirm = app.screen.query_one("#btn-confirm-discard", Button)
+        await _wait_until(pilot, lambda: not confirm.disabled)
+        confirm.focus()
+        await pilot.press("enter")
         if skill_id == "rende":
             await _wait_until(pilot, lambda: isinstance(app.screen, TargetSelectModal))
             await pilot.press("enter")
