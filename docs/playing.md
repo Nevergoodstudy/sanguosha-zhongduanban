@@ -1,6 +1,6 @@
 # 新手指南
 
-[项目首页](../README.md) · [Apple Silicon 下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest)
+[项目首页](../README.md) · [macOS、Windows、Linux 候选版下载](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1)
 
 ## 先打一局练习
 

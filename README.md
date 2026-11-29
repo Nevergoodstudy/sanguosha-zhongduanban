@@ -4,19 +4,21 @@
 
 在终端打一局三国题材的身份卡牌游戏。选武将、用手牌和技能推进回合，按主公、忠臣、反贼或内奸的目标争取胜利。支持 **2–8 人单机身份局**、**三档 AI** 和 **键盘练习局**。
 
-[下载 Apple Silicon 版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest) · [新手指南](docs/playing.md) · [战报与局域网内测](#战报与局域网内测) · [开发与验证](#开发与验证)
+[下载三平台候选版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1) · [新手指南](docs/playing.md) · [战报与局域网内测](#战报与局域网内测) · [更新记录](CHANGELOG.md)
 
 ## 快速开始
 
-### Apple Silicon Mac
+### 下载独立运行包
 
-从发布页下载 `sanguosha-4.0.0-macos-arm64`。如果文件在「下载」文件夹，打开「终端」执行下面的命令。独立成品无需安装 Python。[下载页与校验文件](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/macos-2026.11.26)
+独立包无需安装 Python。下载与你的系统对应的文件和 `SHA256SUMS.txt`，在终端进入文件所在目录运行。[三平台候选版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29-rc1)
 
-```sh
-cd ~/Downloads
-chmod +x sanguosha-4.0.0-macos-arm64
-./sanguosha-4.0.0-macos-arm64
-```
+| 平台 | 文件 | 启动方式 |
+| --- | --- | --- |
+| Apple Silicon Mac | `sanguosha-macos-arm64` | `chmod +x sanguosha-macos-arm64`，然后运行 `./sanguosha-macos-arm64` |
+| Windows x64 | `sanguosha-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-windows-amd64.exe` |
+| Linux x64 | `sanguosha-linux-amd64` | `chmod +x sanguosha-linux-amd64`，然后运行 `./sanguosha-linux-amd64` |
+
+Windows 候选包已在 GitHub runner 上完成键盘练习，实体机与跨设备联机仍待验收。[验证范围](docs/research/phase-1-3-candidate.md) · [11 月 26 日 Apple Silicon 正式版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/macos-2026.11.26)
 
 ### 从源码运行
 
@@ -49,7 +51,7 @@ sanguosha
 
 ## 战报与局域网内测
 
-**战报**。结算后可回顾胜方、轮数和摸牌、出牌、响应、弃牌等事件。主菜单保留最近一局的入口。源代码安装后也可通过命令行导出和重读。
+**战报**。结算后可从主菜单查看最近一局。命令行可导出和重读战报，导出文件含对局 ID 和按顺序记录的动作。
 
 ```sh
 sanguosha --latest-report > report.json
@@ -64,6 +66,8 @@ sanguosha --replay report.json
 </details>
 
 **联机内测**。使用终端命令建房、加入、准备、选将和出牌。双客户端已在同一台 Mac 上验证出牌响应、断线恢复和结算。[局域网启动与客户端命令](docs/playing.md#局域网内测)
+
+**练习续局**。启动练习时可以指定存档文件。恢复后从该回合起点继续。[保存和恢复命令](docs/playing.md#保存与恢复练习局)
 
 ## 📖 游戏规则
 
@@ -132,7 +136,7 @@ python tools/macos_smoke.py dist/sanguosha-4.0.0-macos-arm64
 
 构建脚本保留已有同名成品。用 `--output-dir` 指定新目录或用 `--name` 更换名称。为 Python 发行包安装 `build` 后运行 `pyproject-build`。
 
-2026 年 11 月 26 日发布的游戏版本通过了 1,545 项本地测试。GitHub 上的 macOS、Windows、Linux 测试与构建任务通过，MyPy 和 Bandit 仍报告问题。[本地验收](docs/macos-improvement-plan.md) · [GitHub Actions](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/45766844679)
+构建候选包的提交 `32b9026` 在本机通过 1,577 项测试。GitHub Actions 的三平台构建、六组 Python 测试、MyPy 和安全扫描通过。[跨平台 CI](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220254356) · [Windows 成品练习](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220718313)
 
 欢迎通过 Issue 提交反馈。涉及对局行为时，可以附上系统版本、复现步骤和相关战报。[贡献指南](CONTRIBUTING.md) · [提交 Issue](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/issues/new)
 
