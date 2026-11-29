@@ -96,6 +96,15 @@ class TestMatchResult:
 
 
 class TestMatchHistory:
+    def test_load_report_written_before_action_traces(self, tmp_path_file):
+        tmp_path_file.write_text(
+            json.dumps({"matches": [{"match_id": "old", "winner": "lord"}]}),
+            encoding="utf-8",
+        )
+        report = MatchHistory(tmp_path_file).latest()
+        assert report.match_id == "old"
+        assert report.actions == []
+
     def test_save_preserves_corrupted_history(self, tmp_path_file):
         tmp_path_file.write_text("not json", encoding="utf-8")
         history = MatchHistory(tmp_path_file)
@@ -120,6 +129,13 @@ class TestMatchHistory:
         r.match_id = "custom_001"
         mid = h.record(r)
         assert mid == "custom_001"
+
+    def test_record_replaces_the_same_match_without_counting_it_twice(self, tmp_path_file):
+        history = MatchHistory(tmp_path_file)
+        history.record(_make_result(match_id="same-match", winner="rebel"))
+        history.record(_make_result(match_id="same-match", winner="lord"))
+        assert history.get_stats()["total_matches"] == 1
+        assert history.records[0].winner == "lord"
 
     def test_get_recent(self, tmp_path_file):
         h = MatchHistory(tmp_path_file)

@@ -478,6 +478,8 @@
   "ui.modal.discard_title": "选择 {count} 张手牌弃掉",
   "ui.modal.discard": "确认弃牌",
   "ui.modal.cards_selected": "已选 {count}/{total} 张",
+  "ui.modal.selection_range": "已选 {count} 张，请选择 {minimum}–{maximum} 张。",
+  "ui.modal.skill_cards": "为「{skill}」选择手牌",
   "ui.modal.target_for": "选择「{card}」的目标",
   "ui.modal.target_weapon": "选择一名持有武器的角色",
   "ui.modal.target_borrowed_strike": "选择 {name} 攻击的目标",

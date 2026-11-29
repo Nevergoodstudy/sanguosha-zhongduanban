@@ -300,9 +300,12 @@ def handle_kurou(player: Player, engine: GameEngine, **kwargs: object) -> bool:
 
 @skill_handler("jieyin")
 def handle_jieyin(
-    player: Player, engine: GameEngine, target: Player | None = None, cards: list[Card] | None = None, **kwargs: object
+    player: Player, engine: GameEngine, target: Player | None = None, cards: list[Card] | None = None,
+    *, targets: list[Player] | None = None, **kwargs: object
 ) -> bool:
     """结姻：弃两张手牌，自己和一名受伤男性各回复1点体力"""
+    if target is None and targets:
+        target = targets[0]
     if not target or not cards or len(cards) < 2:
         return False
 

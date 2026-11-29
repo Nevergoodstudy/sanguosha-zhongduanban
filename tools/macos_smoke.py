@@ -148,6 +148,22 @@ def smoke(binary: Path, *, practice: bool, columns: int, rows: int, locale: str)
             dodges = [event for event in result["events"] if event["kind"] == "dodge"]
             if len(dodges) != 2:
                 raise RuntimeError("Expected both successful dodge responses in the report")
+            actions = result["actions"]
+            sequence = [action["sequence"] for action in actions]
+            opening = [action["action_type"] for action in actions[:2]]
+            if (
+                not result["match_id"]
+                or sequence != list(range(1, len(actions) + 1))
+                or opening != ["PLAY_CARD", "RESPOND"]
+            ):
+                raise RuntimeError("Expected the persisted match ID and ordered practice actions")
+            exported = subprocess.run(
+                [binary, "--latest-report"], cwd=run_dir, env=env,
+                capture_output=True, encoding="utf-8", check=True,
+            )
+            report = json.loads(exported.stdout)
+            if report["match_id"] != result["match_id"] or report["actions"] != actions:
+                raise RuntimeError("Expected the export to include the same match ID and actions")
             print(f"Persisted practice victory for game version {result['game_version']}")
 
 

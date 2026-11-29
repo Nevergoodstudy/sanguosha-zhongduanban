@@ -201,6 +201,7 @@ class TestActionLogExport(unittest.TestCase):
         self.assertIn("version", data)
         self.assertIn("game_seed", data)
         self.assertIn("players", data)
+        self.assertEqual(data["match_id"], self.engine.match_id)
         self.assertEqual(data["game_seed"], 12345)
 
         # 清理

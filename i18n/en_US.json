@@ -478,6 +478,8 @@
   "ui.modal.discard_title": "Choose {count} cards to discard",
   "ui.modal.discard": "Discard selected cards",
   "ui.modal.cards_selected": "{count}/{total} selected",
+  "ui.modal.selection_range": "{count} selected. Choose {minimum}–{maximum}.",
+  "ui.modal.skill_cards": "Choose hand cards for {skill}",
   "ui.modal.target_for": "Choose a target for {card}",
   "ui.modal.target_weapon": "Choose a character with a weapon",
   "ui.modal.target_borrowed_strike": "Choose a target for {name}'s Strike",

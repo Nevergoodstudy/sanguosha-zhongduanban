@@ -8,8 +8,9 @@ import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, NamedTuple, cast
 
+from .constants import SkillId, SkillTiming
 from .enums import GamePhase
 from .hero import SkillType
 from .skill_dsl import SkillDsl
@@ -23,6 +24,23 @@ if TYPE_CHECKING:
     from .player import Player
 
 logger = logging.getLogger(__name__)
+
+
+class SkillSelection(NamedTuple):
+    cards: int = 0
+    targets: int = 0
+    any_card_count: bool = False
+
+
+_PLAY_SELECTIONS: dict[str, SkillSelection] = {
+    SkillId.ZHIHENG: SkillSelection(cards=1, any_card_count=True),
+    SkillId.RENDE: SkillSelection(cards=1, targets=1, any_card_count=True),
+    SkillId.FANJIAN: SkillSelection(cards=1, targets=1),
+    SkillId.QINGNANG: SkillSelection(cards=1, targets=1),
+    SkillId.JIEYIN: SkillSelection(cards=2, targets=1),
+    SkillId.LIJIAN: SkillSelection(cards=1, targets=2),
+    SkillId.SHENSU: SkillSelection(targets=1),
+}
 
 
 class SkillSystem:
@@ -81,6 +99,21 @@ class SkillSystem:
     def get_dsl(self, skill_id: str) -> SkillDsl | None:
         """获取技能的 DSL 定义（无则 None）"""
         return self._dsl_registry.get(skill_id)
+
+    def play_selection(self, skill_id: str) -> SkillSelection:
+        """Return the explicit choices required to submit a play-phase skill."""
+        return _PLAY_SELECTIONS.get(skill_id, SkillSelection())
+
+    def play_targets(self, skill_id: str, player: Player) -> list[Player]:
+        """Return legal candidates for a targeted play-phase skill."""
+        others = self.engine.get_other_players(player)
+        if skill_id == SkillId.QINGNANG:
+            return [target for target in self.engine.get_alive_players() if target.hp < target.max_hp]
+        if skill_id == SkillId.JIEYIN:
+            return [target for target in others if target.gender == "male" and target.hp < target.max_hp]
+        if skill_id == SkillId.LIJIAN:
+            return [target for target in others if target.gender == "male"]
+        return others
 
     def can_use_skill(self, skill_id: str, player: Player) -> bool:
         """检查玩家是否可以使用指定技能
@@ -144,7 +177,9 @@ class SkillSystem:
             是否成功触发
         """
         # DSL-first: 尝试通过解释器执行
-        dsl = self._dsl_registry.get(skill_id)
+        # The registered handlers for choice-based skills settle all selections,
+        # including costs and effects that their older DSL entries only describe.
+        dsl = None if skill_id in _PLAY_SELECTIONS else self._dsl_registry.get(skill_id)
         if dsl is not None:
             try:
                 # 解析技能中文名（避免 DSL 日志显示拼音）
@@ -192,8 +227,23 @@ class SkillSystem:
         Returns:
             是否成功使用
         """
-        if not self.can_use_skill(skill_id, player):
+        if skill_id not in self.get_usable_skills(player):
             return False
+
+        selection = self.play_selection(skill_id)
+        if skill_id in _PLAY_SELECTIONS:
+            selected_cards = cards or []
+            selected_targets = targets or []
+            if len(selected_cards) < selection.cards or (
+                not selection.any_card_count and len(selected_cards) != selection.cards
+            ):
+                return False
+            if len(selected_targets) != selection.targets:
+                return False
+            if selection.targets:
+                legal_targets = self.play_targets(skill_id, player)
+                if any(target not in legal_targets for target in selected_targets):
+                    return False
 
         result = self.trigger_skill(skill_id, player, self.engine, targets=targets, cards=cards)
 
@@ -216,11 +266,27 @@ class SkillSystem:
         Returns:
             可用技能ID列表
         """
+        if (
+            player.hero is None
+            or not player.is_alive
+            or self.engine.phase is not GamePhase.PLAY
+            or self.engine.current_player is not player
+        ):
+            return []
         usable = []
-        if player.hero:
-            for skill in player.hero.skills:
-                if skill.skill_type == SkillType.ACTIVE and self.can_use_skill(skill.id, player):
-                    usable.append(skill.id)
+        for skill in player.hero.skills:
+            if skill.skill_type is not SkillType.ACTIVE or skill.timing not in (None, SkillTiming.PLAY):
+                continue
+            selection = self.play_selection(skill.id)
+            if player.hand_count < selection.cards or not self.can_use_skill(skill.id, player):
+                continue
+            if selection.targets and len(self.play_targets(skill.id, player)) < selection.targets:
+                continue
+            dsl = self.get_dsl(skill.id)
+            if dsl is not None and skill.id not in self._skill_handlers:
+                if not self._interpreter.can_execute(dsl, player, skill_id=skill.id):
+                    continue
+            usable.append(skill.id)
         return usable
 
     def on_card_response(self, player: Player) -> None:

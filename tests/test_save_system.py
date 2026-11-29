@@ -343,6 +343,7 @@ def test_practice_checkpoint_can_resume_with_the_same_rules_and_random_progress(
     assert resumed.deck.draw_pile == engine.deck.draw_pile
     assert resumed.deck.discard_pile == engine.deck.discard_pile
     assert resumed.rng.getstate() == engine.rng.getstate()
+    assert resumed.match_id == engine.match_id
     assert resumed.current_player_index == engine.current_player_index
 
     assert resumed.run_headless_battle() == engine.run_headless_battle()
@@ -377,5 +378,6 @@ def test_practice_checkpoint_rejects_changed_content_but_loads_earlier_files(tmp
     assert load_practice_checkpoint(destination).game_seed == 42
 
     del checkpoint["content_version"]
+    del checkpoint["match_id"]
     destination.write_text(json.dumps(checkpoint), encoding="utf-8")
     assert load_practice_checkpoint(destination).game_seed == 42

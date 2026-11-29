@@ -44,6 +44,7 @@ class PracticeCheckpoint(BaseModel):
     version: Literal[1]
     rules_version: Literal[1]
     content_version: str | None = None
+    match_id: str | None = None
     seed: int
     random_state: tuple[int, tuple[int, ...], float | None]
     round_count: int
@@ -79,6 +80,7 @@ def save_practice_checkpoint(engine: GameEngine, destination: Path) -> None:
         version=1,
         rules_version=1,
         content_version=_content_version(),
+        match_id=engine.match_id,
         seed=engine.game_seed,
         random_state=engine.rng.getstate(),
         round_count=engine.round_count,
@@ -110,6 +112,8 @@ def load_practice_checkpoint(source: Path) -> GameEngine:
     if checkpoint.content_version not in (None, _PREVIOUS_PRACTICE_CONTENT, _content_version()):
         raise ValueError("Checkpoint was created with different game content")
     engine = GameEngine()
+    if checkpoint.match_id is not None:
+        engine.match_id = checkpoint.match_id
     engine.game_seed = checkpoint.seed
     engine.rng.setstate(checkpoint.random_state)
     engine.players.extend(checkpoint.players)

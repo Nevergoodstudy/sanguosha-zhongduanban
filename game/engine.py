@@ -25,6 +25,7 @@ import random
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,7 @@ class GameEngine:
         self.state: GameState = GameState.NOT_STARTED
         self.phase: GamePhase = GamePhase.PREPARE
         self.round_count: int = 0
+        self.match_id = uuid4().hex
         self.winner_identity: Identity | None = None
 
         # 事件日志（保留兼容）
@@ -421,6 +423,7 @@ class GameEngine:
 
             raise ValueError(_t("error.player_count"))
 
+        self.match_id = uuid4().hex
         self.game_seed = seed if seed is not None else self.rng.getrandbits(32)
         self.rng.seed(self.game_seed)
         self.action_log.clear()
@@ -1163,6 +1166,7 @@ class GameEngine:
         # M3-T01: 统一随机种子注入与记录
         if seed is None:
             seed = self.rng.getrandbits(32)
+        self.match_id = uuid4().hex
         self.game_seed = seed
         self.rng.seed(seed)
         self.match_events.clear()
@@ -1262,6 +1266,7 @@ class GameEngine:
         # 构建导出数据
         export_data = {
             "version": "1.0",
+            "match_id": self.match_id,
             "exported_at": datetime.now().isoformat(),
             "game_seed": getattr(self, "game_seed", None),
             "player_count": len(self.players),

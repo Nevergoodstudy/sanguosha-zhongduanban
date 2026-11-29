@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Container, Horizontal
 from textual.timer import Timer
 from textual.widgets import Button, Static
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
 
 class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
     """弃牌阶段弹窗"""
+
+    BINDINGS = [Binding("escape", "cancel", show=False)]
 
     DEFAULT_CSS = """
     DiscardModal {
@@ -80,7 +83,15 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
     }
     """
 
-    def __init__(self, cards: list[Card], need_count: int, countdown: int = 30):
+    def __init__(
+        self,
+        cards: list[Card],
+        need_count: int,
+        countdown: int = 30,
+        *,
+        maximum: int | None = None,
+        prompt: str | None = None,
+    ) -> None:
         """Args:
         cards: 玩家当前手牌列表
         need_count: 需要弃掉的张数
@@ -89,6 +100,8 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
         super().__init__()
         self._cards = cards
         self._need_count = need_count
+        self._maximum = need_count if maximum is None else maximum
+        self._prompt = prompt
         self._selected: set[int] = set()
         self._remaining = countdown
         self._countdown = countdown
@@ -97,7 +110,7 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
     def compose(self) -> ComposeResult:
         with Container(id="discard-container"):
             yield Static(
-                _t("ui.modal.discard_title", count=self._need_count),
+                self._prompt or _t("ui.modal.discard_title", count=self._need_count),
                 id="discard-title",
             )
             yield Static(
@@ -118,11 +131,17 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
                     )
 
             yield Button(
-                _t("ui.modal.discard"),
+                _t("ui.modal.confirm") if self._prompt else _t("ui.modal.discard"),
                 id="btn-confirm-discard",
                 variant="success",
                 disabled=True,
             )
+            if self._prompt:
+                yield Button(_t("ui.modal.cancel"), id="btn-cancel-selection")
+
+    def action_cancel(self) -> None:
+        if self._prompt:
+            self.dismiss(None)
 
     def on_mount(self) -> None:
         super().on_mount()  # 淡入动画
@@ -145,8 +164,14 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
 
     def _status_text(self) -> str:
         selected = len(self._selected)
-        color = "green" if selected == self._need_count else "yellow"
-        status = _t("ui.modal.cards_selected", count=selected, total=self._need_count)
+        color = "green" if self._need_count <= selected <= self._maximum else "yellow"
+        if self._maximum == self._need_count:
+            status = _t("ui.modal.cards_selected", count=selected, total=self._need_count)
+            return f"[{color}]{status}[/{color}]"
+        status = _t(
+            "ui.modal.selection_range", count=selected,
+            minimum=self._need_count, maximum=self._maximum,
+        )
         return f"[{color}]{status}[/{color}]"
 
     def _refresh_ui(self) -> None:
@@ -172,7 +197,7 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
         # 更新确认按钮
         try:
             confirm = self.query_one("#btn-confirm-discard", Button)
-            ok = len(self._selected) == self._need_count
+            ok = self._need_count <= len(self._selected) <= self._maximum
             confirm.disabled = not ok
         except Exception:
             pass
@@ -185,12 +210,14 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
             if idx in self._selected:
                 self._selected.discard(idx)
             else:
-                if len(self._selected) < self._need_count:
+                if len(self._selected) < self._maximum:
                     self._selected.add(idx)
             self._refresh_ui()
 
         elif btn_id == "btn-confirm-discard":
-            if len(self._selected) == self._need_count:
+            if self._need_count <= len(self._selected) <= self._maximum:
                 if self._timer:
                     self._timer.stop()
                 self.dismiss(sorted(self._selected))
+        elif btn_id == "btn-cancel-selection":
+            self.action_cancel()

@@ -319,6 +319,8 @@ async def test_keyboard_practice_match_saves_report(size, locale, tmp_path, monk
     report = MatchHistory().latest()
     assert report.winner == "lord"
     assert report.game_seed == 42
+    assert report.match_id == engine.match_id
+    assert report.actions == engine.action_log
 
 
 @pytest.mark.asyncio

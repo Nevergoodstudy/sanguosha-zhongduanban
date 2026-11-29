@@ -35,9 +35,12 @@ def handle_wushuang(player: Player, engine: GameEngine, **kwargs: object) -> boo
 
 @skill_handler("qingnang")
 def handle_qingnang(
-    player: Player, engine: GameEngine, target: Player | None = None, cards: list[Card] | None = None, **kwargs: object
+    player: Player, engine: GameEngine, target: Player | None = None, cards: list[Card] | None = None,
+    *, targets: list[Player] | None = None, **kwargs: object
 ) -> bool:
     """青囊：出牌阶段限一次，弃置一张手牌，令一名角色回复1点体力"""
+    if target is None and targets:
+        target = targets[0]
     if not cards or not target:
         return False
 
@@ -66,9 +69,12 @@ def handle_jijiu(player: Player, engine: GameEngine, card: Card | None = None, *
 
 @skill_handler("lijian")
 def handle_lijian(
-    player: Player, engine: GameEngine, targets: list[Player] | None = None, card: Card | None = None, **kwargs: object
+    player: Player, engine: GameEngine, targets: list[Player] | None = None, card: Card | None = None,
+    *, cards: list[Card] | None = None, **kwargs: object
 ) -> bool:
     """离间：出牌阶段限一次，弃一牌令两名男性角色决斗"""
+    if card is None and cards:
+        card = cards[0]
     if not card or not targets or len(targets) < 2:
         return False
 

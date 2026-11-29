@@ -154,6 +154,7 @@ def serialize_engine(engine: GameEngine) -> dict[str, Any]:
         "saved_at": datetime.now().isoformat(),
         "timestamp": time.time(),
         # 游戏配置
+        "match_id": engine.match_id,
         "game_seed": getattr(engine, "game_seed", None),
         "player_count": len(engine.players),
         # 游戏状态

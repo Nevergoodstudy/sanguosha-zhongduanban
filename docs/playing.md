@@ -23,9 +23,13 @@
 
 手牌区显示花色、点数和数字快捷键。部分牌需要目标，距离和装备会影响可选对象。「闪」在响应时使用。结束出牌后，手牌超过体力值时需要弃牌。
 
+出牌阶段用 Tab 移到「技能」按钮，按 Enter 发动当前可用的主动技能。按弹窗提示选择手牌或目标，按 Esc 可在提交前取消。
+
 ## 查看和导出战报
 
 最近战报会在结算后保存，随后可以从主菜单打开。macOS 默认保存在 `~/Library/Application Support/Sanguosha/match_history.json`。可以直接从已安装的入口导出。
+
+新战报的 `events` 保存战斗记录，`actions` 保存成功提交的动作及其顺序。可用 `match_id` 对照同一局的独立动作日志或练习续局文件。
 
 ```sh
 sanguosha --latest-report > report.json
