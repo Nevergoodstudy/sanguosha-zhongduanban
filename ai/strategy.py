@@ -105,7 +105,7 @@ def smart_discard(player: Player, count: int) -> list[Card]:
     return sorted_cards[:count]
 
 
-def pick_least_valuable(cards: list, player: Player) -> Card:
+def pick_least_valuable(cards: list[Card], player: Player) -> Card:
     """从候选牌中选价值最低的牌作为转化素材"""
 
     def card_value(card: Card) -> int:

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import (
     TYPE_CHECKING,
     Protocol,
@@ -20,6 +21,8 @@ from typing import (
 
 if TYPE_CHECKING:
     from .card import Card, Deck
+    from .combat import CombatSystem
+    from .equipment_system import EquipmentSystem
     from .events import EventBus
     from .player import Player
     from .request_handler import RequestHandler
@@ -61,11 +64,17 @@ class GameContext(Protocol):
         ...
 
     @property
-    def ai_bots(self) -> dict[int, object]:
+    def ai_bots(self) -> Mapping[int, object]:
         """AI Bot 映射 (player_id → AIBot)。"""
         ...
 
     # ==================== 玩家查询 ====================
+
+    @property
+    def combat(self) -> CombatSystem: ...
+
+    @property
+    def equipment_sys(self) -> EquipmentSystem: ...
 
     def get_alive_players(self) -> list[Player]:
         """获取所有存活玩家。"""
@@ -98,6 +107,10 @@ class GameContext(Protocol):
         ...
 
     # ==================== 游戏动作 ====================
+
+    def respond_with_card(
+        self, player: Player, card: Card, response_kind: str, skill_id: str | None = None
+    ) -> bool: ...
 
     def deal_damage(
         self,

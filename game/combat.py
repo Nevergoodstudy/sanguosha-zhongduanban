@@ -155,6 +155,7 @@ class CombatSystem:
         ctx = self.ctx
         shan_played = 0
 
+        card: Card | None
         for _ in range(count):
             # 八卦阵
             if player.equipment.armor and player.equipment.armor.name == CardName.BAGUA:
@@ -172,9 +173,7 @@ class CombatSystem:
                         card = ctx.request_handler.request_skill_card(
                             player, "longdan_as_shan", sha_cards
                         )
-                    if card:
-                        player.remove_card(card)
-                        ctx.deck.discard([card])
+                    if card and ctx.respond_with_card(player, card, "shan", SkillId.LONGDAN):
                         ctx.log_event(
                             "skill",
                             _t("combat.longdan_as_shan", name=player.name, card=card.display_name),
@@ -183,9 +182,7 @@ class CombatSystem:
                         continue
 
             card = ctx.request_handler.request_shan(player)
-            if card:
-                player.remove_card(card)
-                ctx.deck.discard([card])
+            if card and ctx.respond_with_card(player, card, "shan"):
                 shan_played += 1
             else:
                 break
@@ -199,6 +196,7 @@ class CombatSystem:
         ctx = self.ctx
         sha_played = 0
 
+        card: Card | None
         for _ in range(count):
             # 武圣: 红色牌当杀
             if player.has_skill(SkillId.WUSHENG):
@@ -210,9 +208,7 @@ class CombatSystem:
                         card = ctx.request_handler.request_skill_card(
                             player, "wusheng_as_sha", red_cards
                         )
-                    if card:
-                        player.remove_card(card)
-                        ctx.deck.discard([card])
+                    if card and ctx.respond_with_card(player, card, "sha", SkillId.WUSHENG):
                         ctx.log_event(
                             "skill",
                             _t("combat.wusheng_as_sha", name=player.name, card=card.display_name),
@@ -230,9 +226,7 @@ class CombatSystem:
                         card = ctx.request_handler.request_skill_card(
                             player, "longdan_as_sha", shan_cards
                         )
-                    if card:
-                        player.remove_card(card)
-                        ctx.deck.discard([card])
+                    if card and ctx.respond_with_card(player, card, "sha", SkillId.LONGDAN):
                         ctx.log_event(
                             "skill",
                             _t("combat.longdan_as_sha", name=player.name, card=card.display_name),
@@ -241,9 +235,7 @@ class CombatSystem:
                         continue
 
             card = ctx.request_handler.request_sha(player)
-            if card:
-                player.remove_card(card)
-                ctx.deck.discard([card])
+            if card and ctx.respond_with_card(player, card, "sha"):
                 sha_played += 1
             else:
                 break
@@ -369,9 +361,7 @@ class CombatSystem:
                 result = ctx.request_handler.request_wuxie(
                     responder, trick_card, source, target, is_cancelled
                 )
-                if result:
-                    responder.remove_card(result)
-                    ctx.deck.discard([result])
+                if result and ctx.respond_with_card(responder, result, "wuxie"):
 
                     action_text = (
                         _t("combat.wuxie_cancel")

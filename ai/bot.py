@@ -25,7 +25,7 @@ from .strategy import AIStrategy
 if TYPE_CHECKING:
     from game.card import Card
     from game.engine import GameEngine
-    from game.player import Player
+    from game.player import Identity, Player
 
 
 class AIDifficulty(Enum):
@@ -146,7 +146,7 @@ class AIBot:
         return {}
 
     @property
-    def identity_guess(self) -> dict[int, str]:
+    def identity_guess(self) -> dict[int, Identity]:
         """身份推测字典（向后兼容）"""
         if isinstance(self._strategy, HardStrategy):
             return self._strategy.identity_predictor.identity_guess

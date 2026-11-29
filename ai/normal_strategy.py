@@ -32,7 +32,7 @@ class NormalStrategy:
     """普通模式策略：基础优先级出牌"""
 
     def __init__(
-        self, choose_target: Callable[[Player, list[Player], GameEngine], Player] | None = None
+        self, choose_target: Callable[[Player, list[Player], GameEngine], Player | None] | None = None
     ) -> None:
         self._choose_target = choose_target or self.choose_best_target
         self.reached_action_limit = False
@@ -43,12 +43,13 @@ class NormalStrategy:
 
         self.reached_action_limit = False
         for _ in range(get_config().ai_max_actions):
+            targets: list[Player] | None
             played = False
 
             # 1. 使用装备
             for card in list(player.hand):
                 if card.card_type == CardType.EQUIPMENT:
-                    if engine.use_card(player, card):
+                    if engine.play_hand_card(player, card):
                         played = True
                         break
 
@@ -58,7 +59,7 @@ class NormalStrategy:
             # 2. 使用无中生有
             wuzhong = player.get_cards_by_name(CardName.WUZHONG)
             if wuzhong:
-                if engine.use_card(player, wuzhong[0]):
+                if engine.play_hand_card(player, wuzhong[0]):
                     played = True
                     continue
 
@@ -66,7 +67,7 @@ class NormalStrategy:
             if player.hp < player.max_hp - 1:  # 保留一些桃用于濒死
                 tao = player.get_cards_by_name(CardName.TAO)
                 if tao and player.hp <= 2:
-                    if engine.use_card(player, tao[0]):
+                    if engine.play_hand_card(player, tao[0]):
                         played = True
                         continue
 
@@ -81,7 +82,7 @@ class NormalStrategy:
                     targets = self._get_attack_targets(player, engine)
                     if targets:
                         target = self._choose_target(player, targets, engine)
-                        if engine.use_card(player, sha[0], [target]):
+                        if target and engine.play_hand_card(player, sha[0], [target]):
                             played = True
                             continue
 
@@ -90,56 +91,56 @@ class NormalStrategy:
                 if card.name == CardName.GUOHE:
                     target = self._choose_dismount_target(player, engine)
                     if target:
-                        if engine.use_card(player, card, [target]):
+                        if engine.play_hand_card(player, card, [target]):
                             played = True
                             break
 
                 elif card.name == CardName.SHUNSHOU:
                     target = self._choose_steal_target(player, engine)
                     if target:
-                        if engine.use_card(player, card, [target]):
+                        if engine.play_hand_card(player, card, [target]):
                             played = True
                             break
 
                 elif card.name == CardName.JUEDOU:
                     target = self._choose_duel_target(player, engine)
                     if target:
-                        if engine.use_card(player, card, [target]):
+                        if engine.play_hand_card(player, card, [target]):
                             played = True
                             break
 
                 elif card.name == CardName.JIEDAO:
                     targets = self._choose_jiedao_targets(player, engine)
                     if targets:
-                        if engine.use_card(player, card, targets):
+                        if engine.play_hand_card(player, card, targets):
                             played = True
                             break
 
                 elif card.name == CardName.LEBUSISHU:
                     target = self._choose_lebusishu_target(player, engine)
                     if target:
-                        if engine.use_card(player, card, [target]):
+                        if engine.play_hand_card(player, card, [target]):
                             played = True
                             break
 
                 elif card.name == CardName.BINGLIANG:
                     target = self._choose_bingliang_target(player, engine)
                     if target:
-                        if engine.use_card(player, card, [target]):
+                        if engine.play_hand_card(player, card, [target]):
                             played = True
                             break
 
                 elif card.name == CardName.HUOGONG:
                     target = self._choose_huogong_target(player, engine)
                     if target:
-                        if engine.use_card(player, card, [target]):
+                        if engine.play_hand_card(player, card, [target]):
                             played = True
                             break
 
                 elif card.name == CardName.TIESUO:
                     targets = self._choose_tiesuo_targets(player, engine)
                     if targets is not None:
-                        if engine.use_card(player, card, targets):
+                        if engine.play_hand_card(player, card, targets):
                             played = True
                             break
 
@@ -150,7 +151,7 @@ class NormalStrategy:
             for card in list(player.hand):
                 if card.name in [CardName.NANMAN, CardName.WANJIAN]:
                     if self._should_use_aoe(player, engine):
-                        if engine.use_card(player, card):
+                        if engine.play_hand_card(player, card):
                             played = True
                             break
 
@@ -163,7 +164,7 @@ class NormalStrategy:
                     # 如果判定区没有闪电，尝试使用
                     has_shandian = any(c.name == CardName.SHANDIAN for c in player.judge_area)
                     if not has_shandian:
-                        if engine.use_card(player, card):
+                        if engine.play_hand_card(player, card):
                             played = True
                             break
 
@@ -179,7 +180,7 @@ class NormalStrategy:
                 if jiu_cards and sha_cards:
                     targets = self._get_attack_targets(player, engine)
                     if targets:
-                        if engine.use_card(player, jiu_cards[0]):
+                        if engine.play_hand_card(player, jiu_cards[0]):
                             played = True
                             continue
 
@@ -217,7 +218,7 @@ class NormalStrategy:
 
     def choose_best_target(
         self, player: Player, targets: list[Player], engine: GameEngine
-    ) -> Player:
+    ) -> Player | None:
         """选择最佳攻击目标（普通模式）
 
         优先攻击体力低的敌人。
@@ -349,6 +350,8 @@ class NormalStrategy:
 
     def _should_use_skill(self, player: Player, skill_id: str, engine: GameEngine) -> bool:
         """判断是否应该使用技能"""
+        if skill_id == "yijue":
+            return True
         if skill_id == SkillId.ZHIHENG:
             useless = count_useless_cards(player, engine)
             return useless >= 2
@@ -407,27 +410,24 @@ class NormalStrategy:
         if not engine.skill_system:
             return False
 
+        target: Player | None
         if skill_id == SkillId.ZHIHENG:
             cards_to_discard = smart_discard(player, min(3, player.hand_count))
-            return engine.skill_system.use_skill(skill_id, player, cards=cards_to_discard)
+            return engine.use_active_skill(skill_id, player, cards=cards_to_discard)
 
         elif skill_id == SkillId.RENDE:
             friends = get_friends(player, engine)
             if friends and player.hand_count > 2:
                 target = engine.rng.choice(friends)
                 cards = [player.hand[0]]
-                return engine.skill_system.use_skill(
-                    skill_id, player, targets=[target], cards=cards
-                )
+                return engine.use_active_skill(skill_id, player, targets=[target], cards=cards)
 
         elif skill_id == SkillId.FANJIAN:
             enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p)]
             if enemies and player.hand:
                 target = engine.rng.choice(enemies)
                 card = engine.rng.choice(player.hand)
-                return engine.skill_system.use_skill(
-                    skill_id, player, targets=[target], cards=[card]
-                )
+                return engine.use_active_skill(skill_id, player, targets=[target], cards=[card])
 
         elif skill_id == SkillId.GUOSE:
             diamond_cards = [c for c in player.hand if c.suit == CardSuit.DIAMOND]
@@ -437,9 +437,7 @@ class NormalStrategy:
             if diamond_cards and enemies:
                 card = diamond_cards[0]
                 target = self._choose_control_target(enemies)
-                return engine.skill_system.use_skill(
-                    skill_id, player, targets=[target], cards=[card]
-                )
+                return engine.use_active_skill(skill_id, player, targets=[target], cards=[card])
 
         elif skill_id == SkillId.DUANLIANG:
             black_cards = [
@@ -455,9 +453,7 @@ class NormalStrategy:
             if black_cards and enemies:
                 card = pick_least_valuable(black_cards, player)
                 target = self._choose_control_target(enemies)
-                return engine.skill_system.use_skill(
-                    skill_id, player, targets=[target], cards=[card]
-                )
+                return engine.use_active_skill(skill_id, player, targets=[target], cards=[card])
 
         elif skill_id == SkillId.QIXI:
             black_cards = [c for c in player.hand if c.suit.is_black]
@@ -470,12 +466,10 @@ class NormalStrategy:
                 card = pick_least_valuable(black_cards, player)
                 target = self._choose_dismount_target_from(enemies, engine)
                 if target:
-                    return engine.skill_system.use_skill(
-                        skill_id, player, targets=[target], cards=[card]
-                    )
+                    return engine.use_active_skill(skill_id, player, targets=[target], cards=[card])
 
-        elif skill_id == SkillId.KUROU:
-            return engine.skill_system.use_skill(skill_id, player)
+        elif skill_id in (SkillId.KUROU, "yijue"):
+            return engine.use_active_skill(skill_id, player)
 
         elif skill_id == SkillId.SHENSU:
             enemies = [
@@ -484,7 +478,7 @@ class NormalStrategy:
             if enemies:
                 target = self._choose_target(player, enemies, engine)
                 if target:
-                    return engine.skill_system.use_skill(skill_id, player, targets=[target])
+                    return engine.use_active_skill(skill_id, player, targets=[target])
 
         return False
 
@@ -495,7 +489,9 @@ class NormalStrategy:
         enemies.sort(key=lambda t: t.hand_count + t.hp, reverse=True)
         return enemies[0]
 
-    def _choose_dismount_target_from(self, enemies: list[Player], engine: GameEngine) -> Player | None:
+    def _choose_dismount_target_from(
+        self, enemies: list[Player], engine: GameEngine
+    ) -> Player | None:
         """从敌人列表选择过河拆桥/奇袭目标"""
         with_equip = [t for t in enemies if t.equipment.has_equipment()]
         if with_equip:

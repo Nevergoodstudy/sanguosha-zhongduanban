@@ -205,7 +205,7 @@ class TestMainEntry:
 
         parser = argparse.ArgumentParser()
         # 只保留网络/回放参数
-        parser.add_argument("--server", nargs="?", const="0.0.0.0:8765", default=None)
+        parser.add_argument("--server", nargs="?", const="127.0.0.1:8765", default=None)
         parser.add_argument("--connect", default=None)
         parser.add_argument("--replay", default=None)
 
@@ -240,6 +240,68 @@ async def _wait_until(pilot, condition):
             await pilot.pause(0.01)
 
     await asyncio.wait_for(wait(), timeout=4)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hero_id,skill_id", [("sunquan", "zhiheng"), ("liubei", "rende")])
+async def test_active_skill_collects_choices_and_cancellation_keeps_game_state(hero_id, skill_id):
+    from textual.widgets import Button
+
+    from game.skill import SkillSystem
+    from ui.textual_ui.modals.discard_modal import DiscardModal
+    from ui.textual_ui.modals.target_modal import TargetSelectModal
+    from ui.textual_ui.screens.game_play import GamePlayScreen
+
+    engine = _fixed_duel()
+    engine.choose_heroes({0: hero_id})
+    engine.set_skill_system(SkillSystem(engine))
+    player, opponent = engine.players
+    app = SanguoshaApp()
+    app._engine = engine
+    screen = GamePlayScreen(practice=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await app.push_screen(screen)
+        await _wait_until(pilot, lambda: screen._play_request is not None)
+        hand = player.hand[:]
+        drawn = engine.deck.draw_pile[-1]
+        await pilot.click("#btn-skill")
+        await _wait_until(pilot, lambda: isinstance(app.screen, DiscardModal))
+        if skill_id == "rende":
+            app.screen.query_one("#dcard-1", Button).focus()
+            await pilot.press("enter")
+            confirm = app.screen.query_one("#btn-confirm-discard", Button)
+            await _wait_until(pilot, lambda: not confirm.disabled)
+            confirm.focus()
+            await pilot.press("enter")
+            await _wait_until(pilot, lambda: isinstance(app.screen, TargetSelectModal))
+        await pilot.press("escape")
+        await _wait_until(pilot, lambda: screen._play_request is not None)
+        assert player.hand == hand
+        assert drawn is engine.deck.draw_pile[-1]
+        assert not engine.action_log
+        assert skill_id not in player.skill_used
+
+        await pilot.click("#btn-skill")
+        await _wait_until(pilot, lambda: isinstance(app.screen, DiscardModal))
+        app.screen.query_one("#dcard-1", Button).focus()
+        await pilot.press("enter")
+        confirm = app.screen.query_one("#btn-confirm-discard", Button)
+        await _wait_until(pilot, lambda: not confirm.disabled)
+        confirm.focus()
+        await pilot.press("enter")
+        if skill_id == "rende":
+            await _wait_until(pilot, lambda: isinstance(app.screen, TargetSelectModal))
+            await pilot.press("enter")
+        await _wait_until(pilot, lambda: screen._play_request is not None)
+        assert player.skill_used[skill_id] == 1
+        assert not any(card is hand[1] for card in player.hand)
+        assert engine.action_log[-1]["data"]["card_ids"] == [hand[1].id]
+        if skill_id == "zhiheng":
+            assert engine.deck.discard_pile[-1] is hand[1]
+            assert player.hand[-1] is drawn
+        else:
+            assert opponent.hand[-1] is hand[1]
+        await pilot.press("q")
 
 
 @pytest.mark.asyncio

@@ -281,10 +281,11 @@ class Player:
     judge_area: list[Card] = field(default_factory=list, repr=False)
 
     # 跳过阶段标记（延时锦囊用）
+    skip_discard: bool = field(default=False, repr=False)
     skip_play_phase: bool = field(default=False, repr=False)
     skip_draw_phase: bool = field(default=False, repr=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """初始化后处理"""
         if isinstance(self.identity, str):
             self.identity = Identity(self.identity)
@@ -321,9 +322,10 @@ class Player:
         Returns:
             是否成功移除
         """
-        if card in self.hand:
-            self.hand.remove(card)
-            return True
+        for index, held in enumerate(self.hand):
+            if held is card:
+                self.hand.pop(index)
+                return True
         return False
 
     def remove_cards(self, cards: list[Card]) -> list[Card]:
@@ -431,6 +433,7 @@ class Player:
         self.skill_used.clear()
         self.is_drunk = False
         self.alcohol_used = False
+        self.skip_discard = False
         self.skip_play_phase = False
         self.skip_draw_phase = False
         if self.hero:
@@ -568,7 +571,7 @@ class Player:
     def __repr__(self) -> str:
         return f"Player({self.id}, {self.name})"
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, Player):
             return self.id == other.id
         return False

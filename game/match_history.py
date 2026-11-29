@@ -26,12 +26,14 @@ import logging
 import os
 import sys
 import time
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
+
+from pydantic import JsonValue
 
 if TYPE_CHECKING:
     from .engine import GameEngine
@@ -72,6 +74,7 @@ class MatchResult:
     game_version: str = ""
     game_seed: int | None = None
     events: list[dict[str, int | str]] = field(default_factory=list)
+    actions: list[dict[str, JsonValue]] = field(default_factory=list)
 
 
 class MatchHistory:
@@ -82,7 +85,7 @@ class MatchHistory:
     """
 
     def __init__(self, path: str | Path | None = None) -> None:
-        self._path = Path(path) if path else self._default_path()
+        self._path = Path(path) if path else self.default_path()
         self._legacy_path = _LEGACY_PATH if path is None else self._path
         self._records: list[MatchResult] = []
         self._next_id: int = 1
@@ -135,7 +138,7 @@ class MatchHistory:
                 temporary.unlink(missing_ok=True)
 
     @staticmethod
-    def _default_path() -> Path:
+    def default_path() -> Path:
         configured = os.environ.get("SANGUOSHA_DATA_HOME")
         if configured:
             return Path(configured) / "match_history.json"
@@ -159,7 +162,13 @@ class MatchHistory:
         Returns:
             分配的 match_id
         """
-        if not result.match_id:
+        if result.match_id:
+            for index, record in enumerate(self._records):
+                if record.match_id == result.match_id:
+                    self._records.pop(index)
+                    self._records.append(result)
+                    return result.match_id
+        else:
             result.match_id = f"match_{self._next_id:06d}"
             self._next_id += 1
         self._records.append(result)
@@ -251,14 +260,14 @@ def record_completed_match(engine: GameEngine, *, practice: bool) -> tuple[Match
         game_version = "source"
 
     result = MatchResult(
-        match_id=uuid4().hex,
+        match_id=engine.match_id,
         winner=engine.winner_identity.value if engine.winner_identity else "",
         player_count=len(engine.players),
         rounds=engine.round_count,
         players=[
             PlayerStat(
                 name=player.name,
-                hero=player.hero.name,
+                hero=player.hero.name if player.hero else "",
                 identity=player.identity.value,
                 is_ai=player.is_ai,
                 survived=player.is_alive,
@@ -269,6 +278,7 @@ def record_completed_match(engine: GameEngine, *, practice: bool) -> tuple[Match
         game_version=game_version,
         game_seed=engine.game_seed,
         events=list(engine.match_events),
+        actions=deepcopy(engine.action_log),
     )
     history = MatchHistory()
     history.load()

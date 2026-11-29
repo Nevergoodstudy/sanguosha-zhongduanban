@@ -184,7 +184,7 @@ class TestRequestShan:
 
         result = combat.request_shan(player, count=1)
         assert result == 1
-        player.remove_card.assert_called_once_with(shan)
+        ctx.respond_with_card.assert_called_once_with(player, shan, "shan")
 
 
 # ==================== CombatSystem.request_sha ====================
@@ -209,4 +209,4 @@ class TestRequestSha:
 
         result = combat.request_sha(player, count=1)
         assert result == 1
-        player.remove_card.assert_called_once_with(sha)
+        ctx.respond_with_card.assert_called_once_with(player, sha, "sha")

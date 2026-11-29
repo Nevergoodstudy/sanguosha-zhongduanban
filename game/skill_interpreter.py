@@ -37,7 +37,7 @@ class DslContext:
         cards: list[Card] | None = None,
         source: Player | None = None,
         damage_card: Card | None = None,
-        **extra: Any,
+        **extra: object,
     ):
         self.engine = engine
         self.player = player
@@ -68,13 +68,16 @@ class SkillInterpreter:
 
     # ==================== 公开 API ====================
 
-    def can_execute(self, dsl: SkillDsl, player: Player, **kwargs) -> bool:
+    def can_execute(
+        self, dsl: SkillDsl, player: Player, *, skill_id: str = "",
+        targets: list[Player] | None = None, cards: list[Card] | None = None,
+        source: Player | None = None, damage_card: Card | None = None, **kwargs: object,
+    ) -> bool:
         """检查 DSL 技能是否可执行"""
-        ctx = DslContext(self.engine, player, "", **kwargs)
+        ctx = DslContext(self.engine, player, "", targets, cards, source, damage_card, skill_id=skill_id, **kwargs)
 
         # 检查每回合限制
         if dsl.limit > 0:
-            skill_id = kwargs.get("skill_id", "")
             used = player.skill_used.get(skill_id, 0)
             if used >= dsl.limit:
                 return False
@@ -98,7 +101,9 @@ class SkillInterpreter:
         skill_name: str,
         targets: list[Player] | None = None,
         cards: list[Card] | None = None,
-        **kwargs,
+        source: Player | None = None,
+        damage_card: Card | None = None,
+        **kwargs: object,
     ) -> bool:
         """执行 DSL 技能
 
@@ -119,6 +124,8 @@ class SkillInterpreter:
             skill_name,
             targets=targets,
             cards=cards,
+            source=source,
+            damage_card=damage_card,
             **kwargs,
         )
 
@@ -145,14 +152,15 @@ class SkillInterpreter:
         check = cond.get("check", "")
 
         if check == "has_hand_cards":
-            min_count = cond.get("min", 1)
+            min_count: int = cond.get("min", 1)
             return len(ctx.player.hand) >= min_count
 
         if check == "hp_below_max":
             return ctx.player.hp < ctx.player.max_hp
 
         if check == "hp_above":
-            return ctx.player.hp >= cond.get("value", 1)
+            threshold: int = cond.get("value", 1)
+            return ctx.player.hp >= threshold
 
         if check == "target_has_cards":
             return ctx.target is not None and ctx.target.has_any_card()
@@ -164,7 +172,8 @@ class SkillInterpreter:
             if not ctx.target:
                 return False
             dist = ctx.engine.calculate_distance(ctx.player, ctx.target)
-            return dist <= cond.get("value", 1)
+            max_distance: int = cond.get("value", 1)
+            return dist <= max_distance
 
         if check == "target_hand_ge_hp":
             return ctx.target is not None and ctx.target.hand_count >= ctx.player.hp
@@ -187,11 +196,11 @@ class SkillInterpreter:
         """检查代价是否可支付"""
         if "discard" in cost:
             info = cost["discard"]
-            count = info.get("count", 1)
+            count: int = info.get("count", 1)
             return len(ctx.player.hand) >= count
 
         if "lose_hp" in cost:
-            amount = cost["lose_hp"]
+            amount: int = cost["lose_hp"]
             return ctx.player.hp > amount  # 必须存活
 
         return True

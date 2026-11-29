@@ -70,7 +70,7 @@ def get_available_locales() -> list[str]:
     return ["zh_CN", "en_US"]
 
 
-def t(key: str, **kwargs: object) -> str:
+def t(key: str, *, fallback: str | None = None, **kwargs: object) -> str:
     """翻译函数。
 
     查找当前 locale 对应的字符串，用 ``kwargs`` 做 format 替换。
@@ -78,6 +78,7 @@ def t(key: str, **kwargs: object) -> str:
 
     Args:
         key: 翻译键，如 ``"ui.ask_shan"``。
+        fallback: 中文翻译表也缺少此键时使用的内容。
         **kwargs: 格式化参数，如 ``name="关羽"``。
     """
     # 确保当前 locale 表已加载
@@ -96,6 +97,8 @@ def t(key: str, **kwargs: object) -> str:
             logger.debug("i18n fallback: '%s' not in %s, using zh_CN", key, _locale)
 
     if template is None:
+        if fallback is not None:
+            return fallback
         logger.warning("i18n missing key: '%s' (lang=%s)", key, _locale)
         return f"[{key}]"
 

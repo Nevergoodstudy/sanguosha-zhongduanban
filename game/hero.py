@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -84,7 +85,7 @@ class Skill:
     # 运行时状态
     used_count: int = field(default=0, repr=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """初始化后处理"""
         if isinstance(self.skill_type, str):
             self.skill_type = SkillType(self.skill_type)
@@ -118,6 +119,20 @@ class Skill:
     def use(self) -> None:
         """使用技能（增加使用次数）"""
         self.used_count += 1
+
+    @property
+    def display_name(self) -> str:
+        """Return the translated name or the loaded content name."""
+        from i18n import t
+
+        return t(f"skill.{self.id}", fallback=self.name)
+
+    @property
+    def display_description(self) -> str:
+        """Return the translated description or the loaded content description."""
+        from i18n import t
+
+        return t(f"skill_desc.{self.id}", fallback=self.description)
 
     def to_dict(self) -> dict[str, Any]:
         """转换为字典"""
@@ -186,7 +201,7 @@ class Hero:
     title: str
     skills: list[Skill] = field(default_factory=list)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """初始化后处理"""
         if isinstance(self.kingdom, str):
             self.kingdom = Kingdom(self.kingdom)
@@ -369,7 +384,7 @@ class HeroRepository:
     def __len__(self) -> int:
         return self.hero_count
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Hero]:
         return iter(self._heroes.values())
 
     def __contains__(self, hero_id: str) -> bool:

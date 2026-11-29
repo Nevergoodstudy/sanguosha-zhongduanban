@@ -25,6 +25,7 @@ import random
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from ai.bot import AIBot
     from ui.protocol import GameUI
 
-    from .actions import GameAction
+    from .actions import ActionExecutor, GameAction
     from .skill import SkillSystem
 
 
@@ -135,11 +136,14 @@ class GameEngine:
         self.state: GameState = GameState.NOT_STARTED
         self.phase: GamePhase = GamePhase.PREPARE
         self.round_count: int = 0
+        self.match_id = uuid4().hex
         self.winner_identity: Identity | None = None
 
         # 事件日志（保留兼容）
         self.event_log: list[GameLogEntry] = []
         self.action_log: list[dict] = []
+        self._action_executor: ActionExecutor | None = None
+        self._playable_mask: list[bool] = []
         self.match_events: list[dict[str, int | str]] = []
         self.max_log_size: int = 100
 
@@ -202,12 +206,14 @@ class GameEngine:
 
     def _record_public_event(self, event: GameEvent) -> None:
         if self.round_count and (message := event.data.get("message")):
-            self.match_events.append({
-                "turn": self.round_count,
-                "phase": self.phase.value,
-                "kind": event.data.get("log_type", "log"),
-                "message": message,
-            })
+            self.match_events.append(
+                {
+                    "turn": self.round_count,
+                    "phase": self.phase.value,
+                    "kind": event.data.get("log_type", "log"),
+                    "message": message,
+                }
+            )
 
     def set_skill_system(self, skill_system: SkillSystem) -> None:
         """设置技能系统并注册被动技能事件处理器"""
@@ -230,33 +236,92 @@ class GameEngine:
         from .actions import ActionExecutor
 
         # 惰性创建执行器
-        if not hasattr(self, "_action_executor") or self._action_executor is None:
+        if self._action_executor is None:
             self._action_executor = ActionExecutor(self)
 
-        # 记录动作到日志（用于回放）
-        if not hasattr(self, "action_log"):
-            self.action_log = []
-
+        log_index = len(self.action_log)
+        turn = self.round_count
+        phase = self.phase.value
         result = self._action_executor.execute(action)
 
         if result:
-            # 成功执行的动作记录到日志
-            self.action_log.append(
+            # Place the initiating action before any responses it caused.
+            self.action_log.insert(
+                log_index,
                 {
                     "action_type": action.action_type.name,
                     "player_id": action.player_id,
+                    "sequence": log_index + 1,
+                    "turn": turn,
+                    "phase": phase,
                     "timestamp": action.timestamp,
                     "data": self._serialize_action(action),
                 }
             )
+            for index in range(log_index + 1, len(self.action_log)):
+                self.action_log[index]["sequence"] = index + 1
 
         return result
 
-    def _serialize_action(self, action: "GameAction") -> dict:
-        """序列化动作数据（用于回放）"""
-        from .actions import DiscardAction, PlayCardAction, UseSkillAction
+    def play_hand_card(
+        self, player: Player, card: Card, targets: list[Player] | tuple[Player, ...] = ()
+    ) -> bool:
+        """提交当前出牌阶段的手牌操作。"""
+        from .actions import PlayCardAction
 
-        data = {"type": action.action_type.name}
+        return self.execute_action(
+            PlayCardAction(
+                player.id, card_id=id(card), target_ids=[target.id for target in targets]
+            )
+        )
+
+    def discard_for_turn(self, player: Player, cards: list[Card]) -> bool:
+        """提交当前弃牌阶段的选择。"""
+        from .actions import DiscardAction
+
+        return self.execute_action(DiscardAction(player.id, card_ids=[id(card) for card in cards]))
+
+    def use_active_skill(
+        self,
+        skill_id: str,
+        player: Player,
+        targets: list[Player] | None = None,
+        cards: list[Card] | None = None,
+    ) -> bool:
+        from .actions import UseSkillAction
+
+        return self.execute_action(
+            UseSkillAction(
+                player.id,
+                skill_id=skill_id,
+                target_ids=[p.id for p in targets or []],
+                card_ids=[id(card) for card in cards or []],
+            )
+        )
+
+    def respond_with_card(
+        self, player: Player, card: Card, response_kind: str, skill_id: str | None = None
+    ) -> bool:
+        from .actions import RespondAction
+
+        return self.execute_action(
+            RespondAction(
+                player.id,
+                card_id=id(card),
+                skill_id=skill_id,
+                response_kind=response_kind,
+            )
+        )
+
+    def _serialize_action(
+        self, action: GameAction
+    ) -> dict[str, int | str | list[int] | list[int | str] | None]:
+        """序列化动作数据（用于回放）"""
+        from .actions import DiscardAction, PlayCardAction, RespondAction, UseSkillAction
+
+        data: dict[str, int | str | list[int] | list[int | str] | None] = {
+            "type": action.action_type.name
+        }
 
         if isinstance(action, PlayCardAction):
             data["card_id"] = action.card_id
@@ -265,6 +330,10 @@ class GameEngine:
             data["skill_id"] = action.skill_id
             data["target_ids"] = action.target_ids
             data["card_ids"] = action.card_ids
+        elif isinstance(action, RespondAction):
+            data["card_id"] = action.card_id
+            data["response_kind"] = action.response_kind
+            data["skill_id"] = action.skill_id
         elif isinstance(action, DiscardAction):
             data["card_ids"] = action.card_ids
 
@@ -277,7 +346,7 @@ class GameEngine:
         source: Player | None = None,
         target: Player | None = None,
         card: Card | None = None,
-        **extra_data,
+        **extra_data: object,
     ) -> None:
         """记录游戏事件并通过事件总线发布
 
@@ -335,8 +404,12 @@ class GameEngine:
             )
 
     def setup_game(
-        self, player_count: int, human_player_index: int = 0, role_preference: str = "lord",
-        *, seed: int | None = None,
+        self,
+        player_count: int,
+        human_player_index: int = 0,
+        role_preference: str = "lord",
+        *,
+        seed: int | None = None,
     ) -> None:
         """设置游戏
 
@@ -350,6 +423,7 @@ class GameEngine:
 
             raise ValueError(_t("error.player_count"))
 
+        self.match_id = uuid4().hex
         self.game_seed = seed if seed is not None else self.rng.getrandbits(32)
         self.rng.seed(self.game_seed)
         self.action_log.clear()
@@ -929,10 +1003,8 @@ class GameEngine:
 
             while player.hp <= 0:
                 card = self.request_handler.request_tao(savior, player)
-                if card:
-                    savior.remove_card(card)
+                if card and self.respond_with_card(savior, card, "tao"):
                     player.heal(1)
-                    self.deck.discard([card])
                     self.log_event("save", _t("game.save", savior=savior.name, player=player.name))
 
                     # 救援技能（孙权）
@@ -1094,6 +1166,7 @@ class GameEngine:
         # M3-T01: 统一随机种子注入与记录
         if seed is None:
             seed = self.rng.getrandbits(32)
+        self.match_id = uuid4().hex
         self.game_seed = seed
         self.rng.seed(seed)
         self.match_events.clear()
@@ -1193,6 +1266,7 @@ class GameEngine:
         # 构建导出数据
         export_data = {
             "version": "1.0",
+            "match_id": self.match_id,
             "exported_at": datetime.now().isoformat(),
             "game_seed": getattr(self, "game_seed", None),
             "player_count": len(self.players),

@@ -129,7 +129,7 @@ class GameConfig:
         """从环境变量创建配置实例"""
         return cls()
 
-    def get(self, key: str, default: any | None = None) -> any:
+    def get(self, key: str, default: object = None) -> object:
         """字典风格的访问方法（兼容旧代码）"""
         return getattr(self, key, default)
 

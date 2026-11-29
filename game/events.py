@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from .card import Card
@@ -121,7 +121,7 @@ class GameEvent:
 
     @property
     def targets(self) -> list[Player]:
-        return self.data.get("targets", [])
+        return cast("list[Player]", self.data.get("targets", []))
 
     @property
     def card(self) -> Card | None:
@@ -129,11 +129,11 @@ class GameEvent:
 
     @property
     def damage(self) -> int:
-        return self.data.get("damage", 0)
+        return cast(int, self.data.get("damage", 0))
 
     @property
     def message(self) -> str:
-        return self.data.get("message", "")
+        return cast(str, self.data.get("message", ""))
 
     def cancel(self) -> None:
         """取消事件"""
@@ -160,7 +160,7 @@ class EventBus:
     使用 bisect.insort 维护有序列表，避免每次 subscribe 全量 sort。
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         # 事件处理器映射：事件类型 -> 有序 handler 列表
         # 每个元素为 (-priority, seq, handler)，按自然升序即优先级降序
         self._handlers: dict[EventType, list[tuple[int, int, EventHandler]]] = defaultdict(list)
@@ -249,7 +249,7 @@ class EventBus:
 
         return event
 
-    def emit(self, event_type: EventType, **kwargs) -> GameEvent:
+    def emit(self, event_type: EventType, **kwargs: object) -> GameEvent:
         """快捷发布事件
 
         Args:
@@ -311,7 +311,7 @@ class EventBus:
 
         return event
 
-    async def async_emit(self, event_type: EventType, **kwargs) -> GameEvent:
+    async def async_emit(self, event_type: EventType, **kwargs: object) -> GameEvent:
         """快捷异步发布事件
 
         Args:
@@ -339,20 +339,20 @@ class EventEmitter:
     可被其他类继承以获得事件发布能力
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._event_bus: EventBus | None = None
 
     def set_event_bus(self, event_bus: EventBus) -> None:
         """设置事件总线"""
         self._event_bus = event_bus
 
-    def emit(self, event_type: EventType, **kwargs) -> GameEvent | None:
+    def emit(self, event_type: EventType, **kwargs: object) -> GameEvent | None:
         """发布事件"""
         if self._event_bus:
             return self._event_bus.emit(event_type, **kwargs)
         return None
 
-    def emit_log(self, message: str, **kwargs) -> None:
+    def emit_log(self, message: str, **kwargs: object) -> None:
         """发布日志消息"""
         self.emit(EventType.LOG_MESSAGE, message=message, **kwargs)
 
