@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Container, Horizontal
+from textual.containers import Container, Horizontal, VerticalScroll
 from textual.timer import Timer
 from textual.widgets import Button, Static
 
@@ -28,7 +28,7 @@ from i18n import t as _t
 from ui.textual_ui.modals.base import AnimatedModalScreen
 
 if TYPE_CHECKING:
-    pass
+    from game.card import Card
 
 
 class ResponseModalBase(AnimatedModalScreen[bool]):
@@ -187,3 +187,45 @@ class TaoResponseModal(ResponseModalBase):
     def __init__(self, dying_name: str = "", cards=None, **kwargs):
         body = _t("ui.modal.tao_dying", name=dying_name) if dying_name else ""
         super().__init__(body=body, cards=cards, **kwargs)
+
+
+class ConvertResponseModal(AnimatedModalScreen[int | None]):
+    """Choose the specific hand card to convert or decline the response."""
+
+    BINDINGS = [Binding("escape", "reject", show=False)]
+    DEFAULT_CSS = """
+    ConvertResponseModal { align: center middle; background: $background 70%; }
+    ConvertResponseModal VerticalScroll {
+        width: 55;
+        max-width: 90%;
+        height: auto;
+        max-height: 80%;
+        border: round $primary;
+        background: $surface;
+        padding: 0 1;
+    }
+    ConvertResponseModal Button { width: 100%; }
+    """
+
+    def __init__(self, prompt: str, cards: list[Card]) -> None:
+        super().__init__()
+        self.prompt = prompt
+        self.cards = cards
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll():
+            yield Static(self.prompt, markup=False)
+            for index, card in enumerate(self.cards):
+                label = f"{card.suit.symbol}{card.number_str} {card_name(card.name)}"
+                yield Button(label, id=f"convert-{index}", variant="primary")
+            yield Button(_t("ui.modal.pass"), id="decline-conversion")
+
+    def action_reject(self) -> None:
+        self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        button_id = event.button.id
+        if button_id == "decline-conversion":
+            self.action_reject()
+        elif button_id:
+            self.dismiss(int(button_id.removeprefix("convert-")))

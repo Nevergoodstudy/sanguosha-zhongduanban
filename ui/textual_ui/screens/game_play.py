@@ -13,6 +13,7 @@ from textual.binding import Binding
 from textual.containers import Container, Horizontal, VerticalScroll
 from textual.events import Resize
 from textual.screen import ModalScreen, Screen
+from textual.timer import Timer
 from textual.worker import Worker
 from textual.widgets import Button, RichLog, Static
 
@@ -153,7 +154,7 @@ class GamePlayScreen(Screen):
         self._quit_requested = threading.Event()
         self._game_worker: Worker | None = None
         self._countdown_remaining = 0
-        self._countdown_timer = None
+        self._countdown_timer: Timer | None = None
         self._info_text = ""
         from game.config import get_config
 
@@ -163,7 +164,9 @@ class GamePlayScreen(Screen):
 
     @property
     def engine(self) -> GameEngine:
-        return self.app._engine
+        engine = cast("SanguoshaApp", self.app)._engine
+        assert engine is not None
+        return engine
 
     def compose(self) -> ComposeResult:
         from ui.textual_ui.widgets.equipment_slots import EquipmentSlots
@@ -217,6 +220,7 @@ class GamePlayScreen(Screen):
         from game.player import Identity
 
         human = engine.human_player
+        assert human is not None and human.hero is not None
         identity_name = human.identity.chinese_name
         self._log(
             _t(
@@ -473,12 +477,12 @@ class GamePlayScreen(Screen):
         elif card.name == CardName.TIESUO:
             # 铁索连环: 选择0-2个目标（0=重铸）
             others = [p for p in engine.players if p.is_alive]
-            targets = self._wait_for_multi_targets(
+            chain_targets = self._wait_for_multi_targets(
                 player, others, _t("ui.modal.target_chain"), min_count=0, max_count=2
             )
-            if targets is None:
+            if chain_targets is None:
                 return  # 取消
-            engine.play_hand_card(player, card, targets)
+            engine.play_hand_card(player, card, chain_targets)
         elif card.subtype == CardSubtype.ALCOHOL:
             # 酒: 检查本回合是否已使用
             if player.alcohol_used:
@@ -493,7 +497,7 @@ class GamePlayScreen(Screen):
         """处理技能使用"""
         engine = self.engine
         if engine.skill_system:
-            engine.skill_system.use_skill(skill_id, player)
+            engine.use_active_skill(skill_id, player)
 
     # ==================== 线程间通信 ====================
 
@@ -621,6 +625,10 @@ class GamePlayScreen(Screen):
         try:
             info_panel = self.query_one("#info-panel", Static)
             info_panel.add_class("active-turn-glow")
+
+            def end_glow() -> None:
+                info_panel.remove_class("active-turn-glow")
+
             info_panel.styles.animate(
                 "opacity",
                 value=0.5,
@@ -631,7 +639,7 @@ class GamePlayScreen(Screen):
                     value=1.0,
                     duration=0.25,
                     easing="in_out_cubic",
-                    on_complete=lambda: info_panel.remove_class("active-turn-glow"),
+                    on_complete=end_glow,
                 ),
             )
         except Exception:
@@ -916,8 +924,8 @@ class GamePlayScreen(Screen):
                         tag = "[dim]锁定技[/dim] "
                     elif s.is_lord_skill:
                         tag = "[dim]主公技[/dim] "
-                    skills_lines += f"  [bold yellow]【{s.name}】[/bold yellow]{tag}\n"
-                    skills_lines += f"    [dim]{s.description}[/dim]\n"
+                    skills_lines += f"  [bold yellow]【{s.display_name}】[/bold yellow]{tag}\n"
+                    skills_lines += f"    [dim]{s.display_description}[/dim]\n"
             # 显示身份和对应胜利条件
             identity_color = human.identity.color
             identity_name = human.identity.chinese_name
@@ -937,7 +945,7 @@ class GamePlayScreen(Screen):
         except Exception:
             pass
 
-    def _is_card_playable(self, card, player, can_sha: bool, has_targets: bool) -> bool:
+    def _is_card_playable(self, card: Card, player: Player, can_sha: bool, has_targets: bool) -> bool:
         """判断卡牌是否可在出牌阶段主动使用 (P0-3b)"""
         try:
             from game.card import CardName
@@ -1062,7 +1070,9 @@ class GamePlayScreen(Screen):
         """只选择当前等待时仍处于该位置的手牌。"""
         if self._play_request is None:
             return
-        hand = self.engine.human_player.hand
+        human = self.engine.human_player
+        assert human is not None
+        hand = human.hand
         if 0 <= idx < len(hand) and (card is None or card is hand[idx]):
             self._respond(f"card:{idx}")
 

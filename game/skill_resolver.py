@@ -17,11 +17,20 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, cast
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_CONFIG_PATH = Path(__file__).parent.parent / "data" / "skill_config.json"
+
+
+class SkillConfig(TypedDict, total=False):
+    type: str
+    filter: str
+    immune_to: list[str]
+    distance_modifier: int
+    bidirectional: bool
+    convert_rules: list[dict[str, str]]
 
 
 class SkillResolver:
@@ -29,7 +38,7 @@ class SkillResolver:
 
     def __init__(self, config_path: str | Path | None = None) -> None:
         path = Path(config_path) if config_path else _DEFAULT_CONFIG_PATH
-        self._config: dict[str, dict[str, Any]] = {}
+        self._config: dict[str, SkillConfig] = {}
         self._load(path)
 
     # ==================== 加载 ====================
@@ -43,7 +52,7 @@ class SkillResolver:
                 raw = json.load(f)
             for key, value in raw.items():
                 if not key.startswith("_") and isinstance(value, dict):
-                    self._config[key] = value
+                    self._config[key] = cast(SkillConfig, value)
             logger.info("Loaded %d skill configs", len(self._config))
         except Exception as e:
             logger.error("Failed to load skill_config.json: %s", e)
@@ -52,7 +61,7 @@ class SkillResolver:
 
     def get_config(self, skill_id: str) -> dict[str, Any] | None:
         """获取技能完整配置字典。"""
-        return self._config.get(skill_id)
+        return cast("dict[str, Any] | None", self._config.get(skill_id))
 
     def get_param(self, skill_id: str, key: str, default: Any = None) -> Any:
         """获取技能的单个参数值。"""
@@ -63,7 +72,7 @@ class SkillResolver:
 
     def get_type(self, skill_id: str) -> str | None:
         """获取技能类型 (convert / trigger / passive / active)。"""
-        return self.get_param(skill_id, "type")
+        return self._config.get(skill_id, {}).get("type")
 
     @property
     def skill_ids(self) -> list[str]:
@@ -117,14 +126,14 @@ class SkillResolver:
 
     def get_filter(self, skill_id: str) -> str | None:
         """获取转换型技能的卡牌过滤条件。"""
-        return self.get_param(skill_id, "filter")
+        return self._config.get(skill_id, {}).get("filter")
 
     # ==================== 被动型技能查询 ====================
 
     def get_immune_list(self, skill_id: str) -> list[str]:
         """获取免疫的卡牌名列表 (如空城免杀/决斗)。"""
-        return self.get_param(skill_id, "immune_to", [])
+        return self._config.get(skill_id, {}).get("immune_to", [])
 
     def get_distance_modifier(self, skill_id: str) -> int:
         """获取距离修正值 (如马术 -1)。"""
-        return self.get_param(skill_id, "distance_modifier", 0)
+        return self._config.get(skill_id, {}).get("distance_modifier", 0)

@@ -217,3 +217,52 @@ class TestDiscardAction:
     def test_action_type(self):
         action = DiscardAction(player_id=1)
         assert action.action_type == ActionType.DISCARD
+
+
+def test_response_rejects_wrong_foreign_and_cancelled_cards_then_uses_exact_copy():
+    from dataclasses import replace
+
+    from game.actions import RespondAction
+    from game.card import CardName
+    from game.engine import GameEngine
+
+    engine = GameEngine()
+    engine.setup_headless_game(2, seed=42)
+    player = engine.current_player
+    shan = next(c for c in engine.deck.draw_pile if c.name == CardName.SHAN)
+    second = replace(shan)
+    player.hand[:] = [shan, second]
+    assert not engine.execute_action(RespondAction(player.id, response_kind="shan"))
+    assert not engine.respond_with_card(player, shan, "sha")
+    assert not engine.respond_with_card(player, replace(shan), "shan")
+    assert not engine.respond_with_card(player, shan, "sha", "longdan")
+    assert not engine.action_log
+    assert len(player.hand) == 2
+    assert engine.respond_with_card(player, second, "shan")
+    assert player.hand[0] is shan
+    assert engine.deck.discard_pile[-1] is second
+    assert engine.action_log[0]["data"] == {
+        "type": "RESPOND", "card_id": shan.id, "response_kind": "shan", "skill_id": None
+    }
+
+
+def test_converted_responses_record_source_card_and_conversion():
+    from game.card import CardName
+    from game.engine import GameEngine
+
+    engine = GameEngine()
+    engine.setup_headless_game(2, seed=42)
+    player = engine.current_player
+    for hero, name, kind, skill in [
+        ("guanyu", CardName.TAO, "sha", "wusheng"),
+        ("zhaoyun", CardName.SHA, "shan", "longdan"),
+        ("zhaoyun", CardName.SHAN, "sha", "longdan"),
+    ]:
+        engine.choose_heroes({player.id: hero})
+        card = next(c for c in engine.deck.draw_pile if c.name == name and c.is_red)
+        player.hand[:] = [card]
+        assert engine.respond_with_card(player, card, kind, skill)
+        assert engine.action_log[-1]["data"] == {
+            "type": "RESPOND", "card_id": card.id, "response_kind": kind, "skill_id": skill
+        }
+        assert not player.hand

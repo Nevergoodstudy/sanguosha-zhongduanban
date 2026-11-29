@@ -20,6 +20,9 @@ from .hero import Hero, Skill
 from .player import Player
 from .skill import SkillSystem
 
+# Previous bundled content used the same practice deck and preset heroes.
+_PREVIOUS_PRACTICE_CONTENT = "5b91aa8eab9b3ab1e2656523e8811429e7aa11cf35b0d736e2aff8302b090a41"
+
 
 @lru_cache(maxsize=1)
 def _content_version() -> str:
@@ -104,7 +107,7 @@ def save_practice_checkpoint(engine: GameEngine, destination: Path) -> None:
 def load_practice_checkpoint(source: Path) -> GameEngine:
     """Restore a practice game from a checkpoint made before the next turn."""
     checkpoint = PracticeCheckpoint.model_validate_json(source.read_bytes())
-    if checkpoint.content_version is not None and checkpoint.content_version != _content_version():
+    if checkpoint.content_version not in (None, _PREVIOUS_PRACTICE_CONTENT, _content_version()):
         raise ValueError("Checkpoint was created with different game content")
     engine = GameEngine()
     engine.game_seed = checkpoint.seed

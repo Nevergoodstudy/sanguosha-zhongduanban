@@ -13,7 +13,7 @@ from game.match_history import MatchHistory
 from i18n import get_locale, set_locale, t
 from ui.textual_ui.app import SanguoshaApp
 from ui.textual_ui.modals.discard_modal import DiscardModal
-from ui.textual_ui.modals.response_modal import ShanResponseModal
+from ui.textual_ui.modals.response_modal import ConvertResponseModal, ShanResponseModal
 from ui.textual_ui.modals.target_modal import TargetSelectModal
 from ui.textual_ui.screens.game_over import GameOverScreen, MatchReportScreen
 from ui.textual_ui.screens.game_play import GamePlayScreen
@@ -298,7 +298,11 @@ async def test_keyboard_practice_match_saves_report(size, locale, tmp_path, monk
             range(1, len(engine.action_log) + 1)
         )
         actions = [action for action in engine.action_log if action["player_id"] == 0]
-        assert [action["action_type"] for action in actions] == ["PLAY_CARD", "DISCARD", "PLAY_CARD"]
+        assert [action["action_type"] for action in actions] == [
+            "PLAY_CARD", "DISCARD", "RESPOND", "PLAY_CARD"
+        ]
+        assert actions[2]["data"]["response_kind"] == "shan"
+        assert [entry["action_type"] for entry in engine.action_log[:2]] == ["PLAY_CARD", "RESPOND"]
         assert actions[0]["data"]["card_id"] == hand_before[0].id
         assert len(actions[1]["data"]["card_ids"]) == 3
         await pilot.press("tab", "enter")
@@ -315,6 +319,25 @@ async def test_keyboard_practice_match_saves_report(size, locale, tmp_path, monk
     report = MatchHistory().latest()
     assert report.winner == "lord"
     assert report.game_seed == 42
+
+
+@pytest.mark.asyncio
+async def test_conversion_modal_can_select_second_card_and_cancel():
+    from game.card import CardName
+    from game.engine import GameEngine
+
+    engine = GameEngine()
+    cards = [card for card in engine.deck.draw_pile if card.name == CardName.SHAN][:2]
+    app = SanguoshaApp()
+    async with app.run_test(size=(80, 24)) as pilot:
+        results = []
+        await app.push_screen(ConvertResponseModal("Convert a card?", cards), callback=results.append)
+        await pilot.click("#convert-1")
+        await pilot.pause()
+        await app.push_screen(ConvertResponseModal("Convert a card?", cards), callback=results.append)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert results == [1, None]
 
 
 class TestGameOverScreen:

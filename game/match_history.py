@@ -258,7 +258,7 @@ def record_completed_match(engine: GameEngine, *, practice: bool) -> tuple[Match
         players=[
             PlayerStat(
                 name=player.name,
-                hero=player.hero.name,
+                hero=player.hero.name if player.hero else "",
                 identity=player.identity.value,
                 is_ai=player.is_ai,
                 survived=player.is_alive,

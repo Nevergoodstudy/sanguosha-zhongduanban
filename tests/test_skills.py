@@ -7,8 +7,56 @@ import pytest
 
 from game.card import Card, CardSubtype, CardSuit, CardType
 from game.engine import GameEngine
+from game.enums import GamePhase
 from game.hero import Skill, SkillType
 from game.skill import SkillSystem
+
+
+def test_regroup_requires_own_play_phase_and_uses_once_per_turn():
+    engine = GameEngine()
+    engine.setup_headless_game(2, seed=42)
+    engine.set_skill_system(SkillSystem(engine))
+    player, opponent = engine.players
+    engine.choose_heroes({player.id: "guanyu", opponent.id: "guanyu"})
+    engine.current_player_index = 0
+    player.hand.clear()
+    opponent.hand.clear()
+
+    engine.phase = GamePhase.DRAW
+    assert not engine.use_active_skill("yijue", player)
+    engine.phase = GamePhase.PLAY
+    assert not engine.use_active_skill("yijue", opponent)
+    top = engine.deck.draw_pile[-1]
+    assert engine.use_active_skill("yijue", player)
+    assert player.hand == [top]
+    assert not engine.use_active_skill("yijue", player)
+    player.reset_turn()
+    assert engine.use_active_skill("yijue", player)
+
+
+def test_hold_fast_draws_only_after_last_card_response_outside_own_turn():
+    engine = GameEngine()
+    engine.setup_headless_game(2, seed=42)
+    engine.set_skill_system(SkillSystem(engine))
+    player = engine.players[0]
+    engine.choose_heroes({player.id: "zhaoyun"})
+    dodge_cards = [card for card in engine.deck.draw_pile if card.name == "闪"][:3]
+    for card in dodge_cards:
+        engine.deck.draw_pile.remove(card)
+    own_turn, first, second = dodge_cards
+    engine.current_player_index = 0
+    player.hand[:] = [own_turn]
+    assert engine.respond_with_card(player, own_turn, "shan")
+    assert not player.hand
+    engine.current_player_index = 1
+    top = engine.deck.draw_pile[-1]
+    player.hand[:] = [first]
+    assert not engine.respond_with_card(player, first, "tao")
+    assert engine.respond_with_card(player, first, "shan")
+    assert player.hand == [top]
+    player.hand[:] = [second]
+    assert engine.respond_with_card(player, second, "shan")
+    assert not player.hand
 
 
 class TestSkillSystem:
@@ -1542,15 +1590,29 @@ class TestKurouDetailed:
         engine.start_game()
         return engine
 
-    def test_kurou_low_hp(self, engine):
+    @pytest.mark.parametrize("can_save", [True, False])
+    def test_kurou_low_hp(self, engine, can_save):
         """测试苦肉体力=1时仍可发动（进入濒死流程）"""
         player = engine.players[0]
-        player.hp = 1  # 只有1点体力
+        from game.events import EventType
+
+        for seat in engine.players:
+            seat.hand.clear()
+        if can_save:
+            player.hand.append(Card(
+                id="rescue", name="桃", card_type=CardType.BASIC,
+                subtype=CardSubtype.HEAL, suit=CardSuit.HEART, number=3,
+            ))
+        deaths = []
+        engine.event_bus.subscribe(EventType.DEATH, deaths.append)
+        player.hp = 1
 
         skill_system = engine.skill_system
         result = skill_system._handle_kurou(player, engine)
-        # 原版规则：允许 hp=1 时发动，进入濒死；技能本身算发动成功
         assert result is True
+        assert player.is_alive == can_save
+        assert sum(event.target is player for event in deaths) == (0 if can_save else 1)
+        assert len(player.hand) == (2 if can_save else 0)
 
 
 class TestQingnangDetailed:

@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 from i18n import t as _t
 
+from .card import CardName, CardSubtype
+from .constants import SkillId
 from .enums import GamePhase
 
 if TYPE_CHECKING:
@@ -78,6 +80,19 @@ class GameAction(ABC):
         pass
 
 
+def _selected_cards(hand: list[Card], ids: list[int | str]) -> list[Card] | None:
+    remaining = list(hand)
+    selected = []
+    for card_id in ids:
+        for index, card in enumerate(remaining):
+            if id(card) == card_id or card.id == card_id:
+                selected.append(remaining.pop(index))
+                break
+        else:
+            return None
+    return selected
+
+
 @dataclass
 class PlayCardAction(GameAction):
     """出牌动作"""
@@ -116,7 +131,10 @@ class PlayCardAction(GameAction):
             return False
 
         player = engine.get_player_by_id(self.player_id)
+        if player is None:
+            return False
         card = next(c for c in player.hand if id(c) == self.card_id or c.id == self.card_id)
+        self.card_id = card.id
         targets = []
         for target_id in self.target_ids:
             target = engine.get_player_by_id(target_id)
@@ -135,7 +153,7 @@ class UseSkillAction(GameAction):
     action_type: ActionType = field(default=ActionType.USE_SKILL, init=False)
     skill_id: str = ""
     target_ids: list[int] = field(default_factory=list)
-    card_ids: list[int] = field(default_factory=list)
+    card_ids: list[int | str] = field(default_factory=list)
 
     def validate(self, engine: GameEngine) -> tuple[bool, str]:
         player = engine.get_player_by_id(self.player_id)
@@ -156,16 +174,18 @@ class UseSkillAction(GameAction):
             return False
 
         player = engine.get_player_by_id(self.player_id)
-        targets = [engine.get_player_by_id(tid) for tid in self.target_ids]
-        targets = [t for t in targets if t is not None]
-
-        # 获取卡牌
-        cards = []
-        for cid in self.card_ids:
-            for c in player.hand:
-                if id(c) == cid or getattr(c, "id", None) == cid:
-                    cards.append(c)
-                    break
+        if player is None or engine.skill_system is None:
+            return False
+        targets = []
+        for target_id in self.target_ids:
+            target = engine.get_player_by_id(target_id)
+            if target is None or not target.is_alive or target in targets:
+                return False
+            targets.append(target)
+        cards = _selected_cards(player.hand, self.card_ids)
+        if cards is None:
+            return False
+        self.card_ids = [card.id for card in cards]
 
         return engine.skill_system.use_skill(
             self.skill_id,
@@ -197,16 +217,10 @@ class DiscardAction(GameAction):
         if player is None or not self.card_ids:
             return False
 
-        remaining = list(player.hand)
-        selected = []
-        for card_id in self.card_ids:
-            for index, card in enumerate(remaining):
-                if id(card) == card_id or card.id == card_id:
-                    selected.append(remaining.pop(index))
-                    break
-
-        if len(selected) != len(self.card_ids):
+        selected = _selected_cards(player.hand, self.card_ids)
+        if selected is None:
             return False
+        self.card_ids = [card.id for card in selected]
         engine.discard_cards(player, selected)
         return True
 
@@ -216,17 +230,51 @@ class RespondAction(GameAction):
     """响应动作（出闪、出杀等）"""
 
     action_type: ActionType = field(default=ActionType.RESPOND, init=False)
-    card_id: int | None = None  # None 表示不响应
-    skill_id: str | None = None  # 使用技能响应
+    card_id: int | str | None = None
+    skill_id: str | None = None
+    response_kind: str = ""
 
     def validate(self, engine: GameEngine) -> tuple[bool, str]:
         player = engine.get_player_by_id(self.player_id)
-        if not player:
+        if player is None or not player.is_alive:
             return False, _t("error.player_not_found")
         return True, ""
 
     def execute(self, engine: GameEngine) -> bool:
-        # 响应的具体执行由请求处理器处理
+        player = engine.get_player_by_id(self.player_id)
+        if player is None or not player.is_alive or self.card_id is None:
+            return False
+        selected = _selected_cards(player.hand, [self.card_id])
+        if not selected:
+            return False
+        card = selected[0]
+        if self.skill_id and not player.has_skill(self.skill_id):
+            return False
+        match self.skill_id, self.response_kind:
+            case None, kind:
+                names = {
+                    "shan": CardName.SHAN,
+                    "tao": CardName.TAO,
+                    "wuxie": CardName.WUXIE,
+                }
+                legal = card.subtype in (
+                    CardSubtype.ATTACK, CardSubtype.FIRE_ATTACK, CardSubtype.THUNDER_ATTACK
+                ) if kind == "sha" else card.name == names.get(kind)
+            case SkillId.WUSHENG, "sha":
+                legal = card.is_red
+            case SkillId.LONGDAN, "shan":
+                legal = card.name == CardName.SHA
+            case SkillId.LONGDAN, "sha":
+                legal = card.name == CardName.SHAN
+            case _:
+                return False
+        if not legal:
+            return False
+        self.card_id = card.id
+        player.remove_card(card)
+        engine.deck.discard([card])
+        if engine.skill_system:
+            engine.skill_system.on_card_response(player)
         return True
 
 

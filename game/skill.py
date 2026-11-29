@@ -8,8 +8,9 @@ import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
+from .enums import GamePhase
 from .hero import SkillType
 from .skill_dsl import SkillDsl
 from .skill_interpreter import SkillInterpreter
@@ -45,12 +46,12 @@ class SkillSystem:
         # 技能处理器映射（从 skills 子包按势力加载）
         self._skill_handlers: dict[str, Callable[..., bool]] = get_all_skill_handlers()
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Callable[..., bool]:
         """向后兼容：将 _handle_xxx 属性访问代理到 _skill_handlers['xxx']。"""
         if name.startswith("_handle_"):
             skill_id = name[len("_handle_") :]
             # 必须通过 __dict__ 访问避免无限递归
-            handlers = self.__dict__.get("_skill_handlers", {})
+            handlers = cast("dict[str, Callable[..., bool]]", self.__dict__.get("_skill_handlers", {}))
             if skill_id in handlers:
                 return handlers[skill_id]
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
@@ -106,11 +107,27 @@ class SkillSystem:
             return len(player.hand) > 0
         elif skill_id == "fanjian":
             return len(player.hand) > 0 and len(self.engine.get_other_players(player)) > 0
+        if skill_id == "yijue":
+            return (
+                self.engine.current_player is player
+                and self.engine.phase is GamePhase.PLAY
+                and player.hand_count < player.hp
+                and bool(self.engine.deck.draw_pile or self.engine.deck.discard_pile)
+            )
 
         return True
 
     def trigger_skill(
-        self, skill_id: str, player: Player, game_engine: GameEngine, **kwargs
+        self,
+        skill_id: str,
+        player: Player,
+        game_engine: GameEngine,
+        *,
+        targets: list[Player] | None = None,
+        cards: list[Card] | None = None,
+        source: Player | None = None,
+        damage_card: Card | None = None,
+        **kwargs: object,
     ) -> bool:
         """触发技能
 
@@ -136,10 +153,10 @@ class SkillSystem:
                     dsl,
                     player,
                     skill_chinese_name,
-                    targets=kwargs.get("targets"),
-                    cards=kwargs.get("cards"),
-                    source=kwargs.get("source"),
-                    damage_card=kwargs.get("damage_card"),
+                    targets=targets,
+                    cards=cards,
+                    source=source,
+                    damage_card=damage_card,
                 )
                 if result:
                     return True
@@ -152,7 +169,10 @@ class SkillSystem:
             return False
 
         handler = self._skill_handlers[skill_id]
-        return handler(player, game_engine, **kwargs)
+        return handler(
+            player, game_engine, targets=targets, cards=cards,
+            source=source, damage_card=damage_card, **kwargs
+        )
 
     def use_skill(
         self,
@@ -202,6 +222,18 @@ class SkillSystem:
                 if skill.skill_type == SkillType.ACTIVE and self.can_use_skill(skill.id, player):
                     usable.append(skill.id)
         return usable
+
+    def on_card_response(self, player: Player) -> None:
+        """Apply the last-card response skill once between the player's turns."""
+        if (
+            self.engine.current_player is player
+            or player.hand_count
+            or player.skill_used.get("yajiao")
+            or not player.has_skill("yajiao")
+        ):
+            return
+        if self.trigger_skill("yajiao", player, self.engine):
+            player.skill_used["yajiao"] = 1
 
     # ==================== M1-T04: EventBus 被动技能注册 ====================
 
@@ -270,8 +302,9 @@ class SkillSystem:
         player: Player,
         *,
         _py_handler: Callable[..., bool],
-        _py_kwargs: dict[str, Any] | None = None,
-        **dsl_kwargs,
+        _py_kwargs: dict[str, object] | None = None,
+        source: Player | None = None,
+        damage_card: Card | None = None,
     ) -> bool:
         """内部辅助：DSL-first + Python fallback 触发被动技能。
 
@@ -282,7 +315,9 @@ class SkillSystem:
         if dsl is not None:
             try:
                 skill_chinese_name = self._resolve_skill_name(skill_id, player)
-                result = self._interpreter.execute(dsl, player, skill_chinese_name, **dsl_kwargs)
+                result = self._interpreter.execute(
+                    dsl, player, skill_chinese_name, source=source, damage_card=damage_card
+                )
                 if result:
                     return True
             except Exception as e:

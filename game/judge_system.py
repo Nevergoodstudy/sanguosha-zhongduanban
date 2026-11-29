@@ -19,6 +19,7 @@ from i18n import t as _t
 from .card import CardName, CardSuit
 
 if TYPE_CHECKING:
+    from .card import Card
     from .context import GameContext
     from .player import Player
 
@@ -75,7 +76,7 @@ class JudgeSystem:
 
     # ==================== 各延时锦囊结算 ====================
 
-    def _resolve_lebusishu(self, player: Player, judge_card: object) -> None:
+    def _resolve_lebusishu(self, player: Player, judge_card: Card) -> None:
         """乐不思蜀: 非红桃 → 跳过出牌阶段。"""
         ctx = self.ctx
         if judge_card.suit != CardSuit.HEART:
@@ -84,7 +85,7 @@ class JudgeSystem:
         else:
             ctx.log_event("effect", _t("judge.lebusishu_success", name=player.name))
 
-    def _resolve_bingliang(self, player: Player, judge_card: object) -> None:
+    def _resolve_bingliang(self, player: Player, judge_card: Card) -> None:
         """兵粮寸断: 非梅花 → 跳过摸牌阶段。"""
         ctx = self.ctx
         if judge_card.suit != CardSuit.CLUB:
@@ -93,7 +94,7 @@ class JudgeSystem:
         else:
             ctx.log_event("effect", _t("judge.bingliang_success", name=player.name))
 
-    def _resolve_shandian(self, player: Player, card: object, judge_card: object) -> bool:
+    def _resolve_shandian(self, player: Player, card: Card, judge_card: Card) -> bool:
         """闪电: 黑桃 2-9 → 3 点雷电伤害; 否则传递给下家。
 
         返回 True 表示闪电传递 (不进弃牌堆), False 表示命中 (进弃牌堆)。

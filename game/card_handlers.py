@@ -43,7 +43,7 @@ class CardHandlerRegistry:
     支持动态注册新的卡牌类型。
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._handlers: dict[str, CardHandlerInfo] = {}
 
     def register(
@@ -110,39 +110,39 @@ def init_default_handlers(registry: CardHandlerRegistry, engine: GameEngine) -> 
     from .card import CardName
 
     # 基本牌
-    registry.register(CardName.SHA, engine._use_sha, CardHandlerType.BASIC, requires_target=True)
-    registry.register(CardName.TAO, engine._use_tao, CardHandlerType.BASIC, requires_target=False)
+    registry.register(CardName.SHA, engine.combat.use_sha, CardHandlerType.BASIC, requires_target=True)
+    registry.register(CardName.TAO, engine.card_resolver.use_tao, CardHandlerType.BASIC, requires_target=False)
 
     # 普通锦囊
     registry.register(
-        CardName.JUEDOU, engine._use_juedou, CardHandlerType.TRICK, requires_target=True
+        CardName.JUEDOU, engine.combat.use_juedou, CardHandlerType.TRICK, requires_target=True
     )
     registry.register(
         CardName.NANMAN,
-        engine._use_nanman,
+        engine.card_resolver.use_nanman,
         CardHandlerType.TRICK,
         requires_target=False,
         target_count=0,
     )
     registry.register(
         CardName.WANJIAN,
-        engine._use_wanjian,
+        engine.card_resolver.use_wanjian,
         CardHandlerType.TRICK,
         requires_target=False,
         target_count=0,
     )
     registry.register(
-        CardName.WUZHONG, engine._use_wuzhong, CardHandlerType.TRICK, requires_target=False
+        CardName.WUZHONG, engine.card_resolver.use_wuzhong, CardHandlerType.TRICK, requires_target=False
     )
     registry.register(
-        CardName.GUOHE, engine._use_guohe, CardHandlerType.TRICK, requires_target=True
+        CardName.GUOHE, engine.card_resolver.use_guohe, CardHandlerType.TRICK, requires_target=True
     )
     registry.register(
-        CardName.SHUNSHOU, engine._use_shunshou, CardHandlerType.TRICK, requires_target=True
+        CardName.SHUNSHOU, engine.card_resolver.use_shunshou, CardHandlerType.TRICK, requires_target=True
     )
     registry.register(
         CardName.TAOYUAN,
-        engine._use_taoyuan,
+        engine.card_resolver.use_taoyuan,
         CardHandlerType.TRICK,
         requires_target=False,
         target_count=0,
@@ -150,18 +150,18 @@ def init_default_handlers(registry: CardHandlerRegistry, engine: GameEngine) -> 
 
     # 延时锦囊
     registry.register(
-        CardName.LEBUSISHU, engine._use_lebusishu, CardHandlerType.DELAY_TRICK, requires_target=True
+        CardName.LEBUSISHU, engine.card_resolver.use_lebusishu, CardHandlerType.DELAY_TRICK, requires_target=True
     )
     registry.register(
-        CardName.BINGLIANG, engine._use_bingliang, CardHandlerType.DELAY_TRICK, requires_target=True
+        CardName.BINGLIANG, engine.card_resolver.use_bingliang, CardHandlerType.DELAY_TRICK, requires_target=True
     )
     registry.register(
-        CardName.SHANDIAN, engine._use_shandian, CardHandlerType.DELAY_TRICK, requires_target=False
+        CardName.SHANDIAN, engine.card_resolver.use_shandian, CardHandlerType.DELAY_TRICK, requires_target=False
     )
 
     # 军争锦囊
     registry.register(
-        CardName.HUOGONG, engine._use_huogong, CardHandlerType.TRICK, requires_target=True
+        CardName.HUOGONG, engine.card_resolver.use_huogong, CardHandlerType.TRICK, requires_target=True
     )
 
 

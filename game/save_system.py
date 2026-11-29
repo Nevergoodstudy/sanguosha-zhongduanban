@@ -32,10 +32,11 @@ SAVE_DIR = "saves"
 SCHEMA_VERSION: int = 2
 
 # 迁移注册表: source_schema → (target_schema, migration_fn)
-_MIGRATIONS: dict[int, tuple[int, Callable[[dict[str, Any]], dict[str, Any]]]] = {}
+Migration = Callable[[dict[str, Any]], dict[str, Any]]
+_MIGRATIONS: dict[int, tuple[int, Migration]] = {}
 
 
-def register_migration(from_schema: int, to_schema: int):
+def register_migration(from_schema: int, to_schema: int) -> Callable[[Migration], Migration]:
     """注册存档迁移函数的装饰器。
 
     Args:
@@ -43,7 +44,7 @@ def register_migration(from_schema: int, to_schema: int):
         to_schema: 目标 schema 版本 (必须 > from_schema)
     """
 
-    def decorator(fn: Callable[[dict[str, Any]], dict[str, Any]]):
+    def decorator(fn: Migration) -> Migration:
         _MIGRATIONS[from_schema] = (to_schema, fn)
         return fn
 

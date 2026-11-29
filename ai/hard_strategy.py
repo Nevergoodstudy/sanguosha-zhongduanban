@@ -314,7 +314,7 @@ class HardStrategy:
 
     def choose_best_target(
         self, player: Player, targets: list[Player], engine: GameEngine
-    ) -> Player:
+    ) -> Player | None:
         """选择最佳攻击目标（困难模式 — 综合评分系统）
 
         综合考虑：嘲讽值、危险等级、战力评分

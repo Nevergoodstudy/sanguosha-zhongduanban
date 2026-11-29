@@ -117,7 +117,7 @@ class Card:
     range: int = 1
     distance_modifier: int = 0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """初始化后处理"""
         # 转换字符串类型为枚举类型
         if isinstance(self.card_type, str):

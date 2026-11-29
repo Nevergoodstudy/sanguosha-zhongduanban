@@ -372,6 +372,10 @@ def test_practice_checkpoint_rejects_changed_content_but_loads_earlier_files(tmp
     with pytest.raises(ValueError, match="different game content"):
         load_practice_checkpoint(destination)
 
+    checkpoint["content_version"] = "5b91aa8eab9b3ab1e2656523e8811429e7aa11cf35b0d736e2aff8302b090a41"
+    destination.write_text(json.dumps(checkpoint), encoding="utf-8")
+    assert load_practice_checkpoint(destination).game_seed == 42
+
     del checkpoint["content_version"]
     destination.write_text(json.dumps(checkpoint), encoding="utf-8")
     assert load_practice_checkpoint(destination).game_seed == 42

@@ -11,7 +11,9 @@ from i18n import t as _t
 from .base import CardEffect
 
 if TYPE_CHECKING:
-    pass
+    from ..card import Card
+    from ..engine import GameEngine
+    from ..player import Player
 
 
 class ShaEffect(CardEffect):
@@ -21,7 +23,9 @@ class ShaEffect(CardEffect):
     def needs_target(self) -> bool:
         return True
 
-    def can_use(self, engine, player, card, targets):
+    def can_use(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> tuple[bool, str]:
         if not targets:
             return False, _t("effect.need_target")
         if not player.can_use_sha():
@@ -30,31 +34,41 @@ class ShaEffect(CardEffect):
             return False, _t("effect.out_of_range")
         return True, ""
 
-    def resolve(self, engine, player, card, targets):
+    def resolve(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> bool:
         return engine.combat.use_sha(player, card, targets)
 
 
 class TaoEffect(CardEffect):
     """桃的效果"""
 
-    def can_use(self, engine, player, card, targets):
+    def can_use(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> tuple[bool, str]:
         if player.hp >= player.max_hp:
             return False, _t("error.hp_full")
         return True, ""
 
-    def resolve(self, engine, player, card, targets):
+    def resolve(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> bool:
         return engine.card_resolver.use_tao(player, card)
 
 
 class JiuEffect(CardEffect):
     """酒的效果"""
 
-    def can_use(self, engine, player, card, targets):
+    def can_use(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> tuple[bool, str]:
         if player.is_dying:
             return True, ""
         if player.alcohol_used:
             return False, _t("effect.jiu_used")
         return True, ""
 
-    def resolve(self, engine, player, card, targets):
+    def resolve(
+        self, engine: GameEngine, player: Player, card: Card, targets: list[Player]
+    ) -> bool:
         return engine.card_resolver.use_jiu(player, card)

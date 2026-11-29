@@ -37,7 +37,6 @@ jobs:
   typecheck:
     name: Type Check (MyPy)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

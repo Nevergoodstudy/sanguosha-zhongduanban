@@ -118,7 +118,7 @@ class GameClient:
 
     async def send(self, msg: ClientMsg) -> bool:
         """发送消息"""
-        if not self.is_connected:
+        if not self._connected or self._ws is None:
             logger.warning("未连接，无法发送消息")
             return False
         try:
@@ -131,6 +131,8 @@ class GameClient:
 
     async def _receive_loop(self) -> None:
         """消息接收循环"""
+        if self._ws is None:
+            return
         try:
             async for raw in self._ws:
                 await self._dispatch(raw)
@@ -139,7 +141,7 @@ class GameClient:
         finally:
             self._connected = False
 
-    async def _dispatch(self, raw: str) -> None:
+    async def _dispatch(self, raw: str | bytes) -> None:
         """分发收到的消息"""
         try:
             msg = ServerMsg.from_json(raw)
@@ -274,7 +276,7 @@ class GameClient:
         """获取房间列表"""
         await self.send(ClientMsg.room_list())
 
-    async def play_card(self, card_id: int, target_ids: list[int] = None) -> None:
+    async def play_card(self, card_id: int, target_ids: list[int] | None = None) -> None:
         """出牌"""
         await self.send(
             ClientMsg.game_action(
@@ -318,7 +320,7 @@ class GameClient:
             )
         )
 
-    async def respond(self, request_type: str, accepted: bool, card_id: int = None) -> None:
+    async def respond(self, request_type: str, accepted: bool, card_id: int | None = None) -> None:
         """响应请求"""
         data = {"request_id": self.request_id, "card_id": card_id}
         await self.send(ClientMsg.game_response(self.player_id, request_type, accepted, data))
@@ -337,13 +339,13 @@ class GameClient:
 # ==================== CLI 客户端 ====================
 
 
-async def cli_client_main(server_url: str, player_name: str):
+async def cli_client_main(server_url: str, player_name: str) -> None:
     """Run the interactive LAN client."""
     client = GameClient(server_url)
     client.player_name = player_name
-    current = None
+    current: ServerMsg | None = None
 
-    def show_request(msg: ServerMsg):
+    def show_request(msg: ServerMsg) -> None:
         nonlocal current
         current = msg
         request_type = msg.data["request_type"]
@@ -371,7 +373,7 @@ async def cli_client_main(server_url: str, player_name: str):
         if request_type == "discard":
             print(f"请选择 {options['count']} 张弃牌", flush=True)
 
-    def show_state(msg: ServerMsg):
+    def show_state(msg: ServerMsg) -> None:
         data = msg.data
         print(f"第 {data['round']} 轮 · {data['phase']} · 你的身份 {data['identity']}")
         for seat in data["players"]:
@@ -471,7 +473,7 @@ async def cli_client_main(server_url: str, player_name: str):
         await connection
 
 
-def main():
+def main() -> None:
     """命令行客户端入口"""
     import argparse
 

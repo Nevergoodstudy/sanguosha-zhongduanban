@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 @skill_handler("jianxiong")
 def handle_jianxiong(
-    player: Player, engine: GameEngine, damage_card: Card | None = None, **kwargs
+    player: Player, engine: GameEngine, damage_card: Card | None = None, **kwargs: object
 ) -> bool:
     """奸雄：受到伤害后，可以获得造成伤害的牌"""
     if damage_card:
@@ -45,7 +45,7 @@ def handle_jianxiong(
 
 
 @skill_handler("hujia")
-def handle_hujia(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_hujia(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """护驾：主公技，让其他魏势力角色代替出闪"""
     from ..card import CardName
     from ..hero import Kingdom
@@ -57,20 +57,12 @@ def handle_hujia(player: Player, engine: GameEngine, **kwargs) -> bool:
     for other in engine.get_other_players(player):
         if other.hero and other.hero.kingdom == Kingdom.WEI:
             shan_cards = other.get_cards_by_name(CardName.SHAN)
-            if shan_cards:
-                if other.is_ai:
-                    card = shan_cards[0]
-                    other.remove_card(card)
-                    engine.deck.discard([card])
-                    engine.log_event("skill", _t("skill_msg.hujia", name=other.name))
-                    return True
-                else:
-                    result = engine.request_handler.ask_for_hujia(other)
-                    if result:
-                        other.remove_card(result)
-                        engine.deck.discard([result])
-                        engine.log_event("skill", _t("skill_msg.hujia", name=other.name))
-                        return True
+            if not shan_cards:
+                continue
+            card = shan_cards[0] if other.is_ai else engine.request_handler.ask_for_hujia(other)
+            if card and engine.respond_with_card(other, card, "shan"):
+                engine.log_event("skill", _t("skill_msg.hujia", name=other.name))
+                return True
 
     return False
 
@@ -79,7 +71,7 @@ def handle_hujia(player: Player, engine: GameEngine, **kwargs) -> bool:
 
 
 @skill_handler("fankui")
-def handle_fankui(player: Player, engine: GameEngine, source: Player = None, **kwargs) -> bool:
+def handle_fankui(player: Player, engine: GameEngine, source: Player | None = None, **kwargs: object) -> bool:
     """反馈：受到伤害后，可以获得伤害来源的一张牌"""
     if source is None or source == player:
         return False
@@ -102,7 +94,7 @@ def handle_fankui(player: Player, engine: GameEngine, source: Player = None, **k
 
 
 @skill_handler("guicai")
-def handle_guicai(player: Player, engine: GameEngine, judge_card: Card = None, **kwargs) -> bool:
+def handle_guicai(player: Player, engine: GameEngine, judge_card: Card | None = None, **kwargs: object) -> bool:
     """鬼才：在判定牌生效前，可以打出一张手牌代替之"""
     if not player.hand:
         return False
@@ -136,7 +128,7 @@ def handle_guicai(player: Player, engine: GameEngine, judge_card: Card = None, *
 
 
 @skill_handler("ganglie")
-def handle_ganglie(player: Player, engine: GameEngine, source: Player = None, **kwargs) -> bool:
+def handle_ganglie(player: Player, engine: GameEngine, source: Player | None = None, **kwargs: object) -> bool:
     """刚烈：受到伤害后，可以进行判定，若结果不为红桃，伤害来源须弃置两张手牌或受到1点伤害"""
     if source is None or source == player:
         return False
@@ -187,7 +179,7 @@ def handle_ganglie(player: Player, engine: GameEngine, source: Player = None, **
 
 
 @skill_handler("tuxi")
-def handle_tuxi(player: Player, engine: GameEngine, targets: list = None, **kwargs) -> bool:
+def handle_tuxi(player: Player, engine: GameEngine, targets: list[Player] | None = None, **kwargs: object) -> bool:
     """突袭：摸牌阶段，可以少摸牌，然后获得等量其他角色各一张手牌"""
     if targets is None:
         targets = []
@@ -209,11 +201,11 @@ def handle_tuxi(player: Player, engine: GameEngine, targets: list = None, **kwar
 def handle_duanliang(
     player: Player,
     engine: GameEngine,
-    card: Card = None,
-    target: Player = None,
-    targets: list = None,
-    cards: list = None,
-    **kwargs,
+    card: Card | None = None,
+    target: Player | None = None,
+    targets: list[Player] | None = None,
+    cards: list[Card] | None = None,
+    **kwargs: object,
 ) -> bool:
     """断粮：出牌阶段，可以将黑色基本牌或装备牌当【兵粮寸断】使用；可以对距离2以内的角色使用"""
     from ..card import Card, CardName, CardSubtype, CardType
@@ -286,7 +278,7 @@ def handle_duanliang(
 
 
 @skill_handler("jushou")
-def handle_jushou(player: Player, engine: GameEngine, **kwargs) -> bool:
+def handle_jushou(player: Player, engine: GameEngine, **kwargs: object) -> bool:
     """据守：结束阶段摸三张牌并翻面"""
     cards = engine.deck.draw(3)
     player.draw_cards(cards)
@@ -302,11 +294,11 @@ def handle_jushou(player: Player, engine: GameEngine, **kwargs) -> bool:
 def handle_shensu(
     player: Player,
     engine: GameEngine,
-    target: Player = None,
+    target: Player | None = None,
     choice: int = 1,
-    targets: list = None,
-    cards: list = None,
-    **kwargs,
+    targets: list[Player] | None = None,
+    cards: list[Card] | None = None,
+    **kwargs: object,
 ) -> bool:
     """神速：
     选项1: 跳过判定阶段和摸牌阶段，视为对一名角色使用一张【杀】

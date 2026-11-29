@@ -126,7 +126,7 @@ DATA_VALIDATORS: dict[str, type[BaseModel]] = {
 }
 
 
-def validate_client_message(raw_json: str) -> ClientMsgModel:
+def validate_client_message(raw_json: str | bytes) -> ClientMsgModel:
     """校验原始 JSON 字符串，返回经过校验的 ClientMsgModel。
 
     流程:

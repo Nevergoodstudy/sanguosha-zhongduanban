@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 from ai.bot import AIBot, AIDifficulty
-from game.actions import PlayCardAction, UseSkillAction
+from game.actions import GameAction, PlayCardAction, UseSkillAction
 from game.card import Card, CardName, CardSubtype
 from game.engine import GameEngine
 from game.player import Identity, Player
@@ -59,7 +59,7 @@ class LanMatch(DefaultRequestHandler):
             {
                 "id": seat.id,
                 "name": seat.name,
-                "hero": seat.hero.name,
+                "hero": seat.hero.name if seat.hero else None,
                 "hp": seat.hp,
                 "max_hp": seat.max_hp,
                 "alive": seat.is_alive,
@@ -131,6 +131,7 @@ class LanMatch(DefaultRequestHandler):
 
     def _play(self, player: Player) -> None:
         engine = self.engine
+        assert engine.skill_system is not None
         for _ in range(50):
             if self.should_stop() or engine.is_game_over():
                 return
@@ -151,11 +152,12 @@ class LanMatch(DefaultRequestHandler):
             action = response.get("action_type", "end_turn")
             if action == "end_turn":
                 return
+            command: GameAction
             match action:
                 case "play_card":
                     command = PlayCardAction(
                         player.id,
-                        card_id=cards[response["card_id"]].id,
+                        card_id=id(cards[response["card_id"]]),
                         target_ids=response["target_ids"],
                     )
                 case "use_skill":
@@ -229,3 +231,13 @@ class LanMatch(DefaultRequestHandler):
         if player.is_ai:
             return super().request_skill_card(player, skill_name, candidates)
         return self._respond(player, skill_name, candidates)
+
+    def ask_for_jijiang(self, player: Player) -> Card | None:
+        if player.is_ai:
+            return super().ask_for_jijiang(player)
+        return self._respond(player, "play_sha", player.get_cards_by_name(CardName.SHA))
+
+    def ask_for_hujia(self, player: Player) -> Card | None:
+        if player.is_ai:
+            return super().ask_for_hujia(player)
+        return self._respond(player, "play_shan", player.get_cards_by_name(CardName.SHAN))

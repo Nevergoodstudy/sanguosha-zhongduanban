@@ -46,7 +46,7 @@ class InvalidActionError(GameError):
     ):
         if message is None:
             message = _t("exc.invalid_action")
-        details = {}
+        details: dict[str, object] = {}
         if action_type:
             details["action_type"] = action_type
         if player_id is not None:
@@ -70,7 +70,7 @@ class InvalidTargetError(GameError):
     ):
         if message is None:
             message = _t("exc.invalid_target")
-        details = {}
+        details: dict[str, object] = {}
         if target_ids:
             details["target_ids"] = target_ids
         if reason:
@@ -95,7 +95,7 @@ class InsufficientCardsError(GameError):
     ):
         if message is None:
             message = _t("exc.insufficient_cards")
-        details = {
+        details: dict[str, object] = {
             "required": required,
             "available": available,
         }
@@ -116,7 +116,7 @@ class CardNotFoundError(GameError):
     def __init__(self, message: str | None = None, card_id: str | None = None):
         if message is None:
             message = _t("exc.card_not_found")
-        details = {}
+        details: dict[str, object] = {}
         if card_id:
             details["card_id"] = card_id
         super().__init__(message, details)
@@ -140,7 +140,7 @@ class SkillError(GameError):
     ):
         if message is None:
             message = _t("exc.skill_error")
-        details = {}
+        details: dict[str, object] = {}
         if skill_id:
             details["skill_id"] = skill_id
         if player_id is not None:
@@ -247,7 +247,7 @@ class GameStateError(GameError):
     ):
         if message is None:
             message = _t("exc.game_state")
-        details = {}
+        details: dict[str, object] = {}
         if current_state:
             details["current_state"] = current_state
         if expected_state:
@@ -312,7 +312,7 @@ class PlayerError(GameError):
     def __init__(self, message: str | None = None, player_id: int | None = None):
         if message is None:
             message = _t("exc.player_error")
-        details = {}
+        details: dict[str, object] = {}
         if player_id is not None:
             details["player_id"] = player_id
         super().__init__(message, details)
@@ -375,7 +375,7 @@ class ConfigurationError(GameError):
     def __init__(self, message: str | None = None, config_key: str | None = None):
         if message is None:
             message = _t("exc.config_error")
-        details = {}
+        details: dict[str, object] = {}
         if config_key:
             details["config_key"] = config_key
         super().__init__(message, details)
@@ -396,7 +396,7 @@ class DataLoadError(GameError):
     ):
         if message is None:
             message = _t("exc.data_load_error")
-        details = {}
+        details: dict[str, object] = {}
         if file_path:
             details["file_path"] = file_path
         if reason:
