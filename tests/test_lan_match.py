@@ -107,20 +107,28 @@ async def test_client_cli_verifies_wss_trust_and_hostname(tmp_path, cli_env):
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
+            assert client.stdin is not None and client.stdout is not None
+            stage = "handshake"
             try:
-                # Allow for both the WebSocket open and close deadlines.
-                stdout, stderr = await asyncio.wait_for(client.communicate(b"quit\n"), timeout=25)
+                if expected_code == 0:
+                    prompt = await asyncio.wait_for(client.stdout.readline(), timeout=15)
+                    assert prompt.startswith(b"create ["), prompt
+                    stage = "quit"
+                    client.stdin.write(b"quit\n")
+                    await client.stdin.drain()
+                    await asyncio.wait_for(client.wait(), timeout=15)
+                else:
+                    _, stderr = await asyncio.wait_for(client.communicate(), timeout=15)
+                    assert "TLS 证书" in stderr.decode("utf-8")
+                assert client.returncode == expected_code
             except asyncio.TimeoutError:
-                pytest.fail(f"TLS client did not terminate for {uri} (expected exit {expected_code})")
+                log = Path(cli_env["SANGUOSHA_LOG_FILE"]).read_text(encoding="utf-8")
+                pytest.fail(f"TLS client timed out during {stage} for {uri}\n{log[-2000:]}")
             finally:
                 if client.returncode is None:
                     client.kill()
                     await client.wait()
-            assert client.returncode == expected_code
-            if expected_code == 0:
-                assert b"create [" in stdout
-                continue
-            assert "TLS 证书" in stderr.decode("utf-8")
+                client.stdin.close()
 
 
 def test_server_cli_rejects_incomplete_tls_configuration(cli_env):

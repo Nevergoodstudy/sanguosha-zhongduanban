@@ -35,7 +35,7 @@ async def test_keyboard_can_open_older_report_at_80_columns(tmp_path, monkeypatc
         assert isinstance(app.screen, MatchHistoryScreen)
         options = app.screen.query_one(OptionList)
         assert options.option_count == 2
-        assert options.has_focus
+        await asyncio.wait_for(_wait_until(lambda: options.has_focus), 5)
         await pilot.press("down", "enter")
         assert isinstance(app.screen, MatchReportScreen)
         assert app.screen.report.match_id == "older"
