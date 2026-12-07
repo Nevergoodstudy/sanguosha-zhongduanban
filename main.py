@@ -14,6 +14,7 @@
     - rich / textual
 """
 
+import io
 import json
 import logging
 import sys
@@ -34,6 +35,11 @@ from game.game_controller import GameController as SanguoshaGame  # noqa: F401
 def main() -> None:
     """Run the selected game or command-line mode."""
     import argparse
+
+    # Keep redirected CLI output readable on legacy Windows code pages.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="三国杀 - 命令行终端版 (Textual TUI)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

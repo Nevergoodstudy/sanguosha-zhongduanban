@@ -11,6 +11,8 @@ from game.practice_checkpoint import identity_checkpoint_path, load_identity_che
 from ui.textual_ui.app import SanguoshaApp
 from ui.textual_ui.screens.game_over import MatchHistoryScreen, MatchReportScreen
 from ui.textual_ui.screens.game_play import GamePlayScreen
+from ui.textual_ui.screens.game_setup import GameSetupScreen
+from ui.textual_ui.screens.hero_select import HeroSelectScreen
 from ui.textual_ui.screens.main_menu import MainMenuScreen
 
 
@@ -60,10 +62,16 @@ async def test_standard_match_checkpoints_and_resumes_through_menu(tmp_path, mon
     monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
     app = SanguoshaApp()
     async with app.run_test(size=(80, 24)) as pilot:
-        await pilot.click("#btn-start")
-        await pilot.click("#btn-go")
         await pilot.press("enter")
-        assert isinstance(app.screen, GamePlayScreen)
+        await asyncio.wait_for(_wait_until(lambda: isinstance(app.screen, GameSetupScreen)), 5)
+        await pilot.press("shift+tab", "enter")
+        await asyncio.wait_for(
+            _wait_until(lambda: isinstance(app.screen, HeroSelectScreen)
+                        and isinstance(app.screen.focused, Button)),
+            5,
+        )
+        await pilot.press("enter")
+        await asyncio.wait_for(_wait_until(lambda: isinstance(app.screen, GamePlayScreen)), 5)
         match_id = app._engine.match_id
         destination = identity_checkpoint_path(match_id)
         await asyncio.wait_for(_wait_until(lambda: app.screen._play_request is not None), 5)
@@ -86,7 +94,7 @@ async def test_standard_match_checkpoints_and_resumes_through_menu(tmp_path, mon
     async with app.run_test(size=(80, 24)) as pilot:
         assert app.screen.query_one("#btn-resume", Button).display
         await pilot.click("#btn-resume")
-        assert isinstance(app.screen, GamePlayScreen)
+        await asyncio.wait_for(_wait_until(lambda: isinstance(app.screen, GamePlayScreen)), 5)
         assert app._engine.match_id == match_id
         assert app._engine.game_seed == saved.game_seed
         await asyncio.wait_for(_wait_until(lambda: app.screen._play_request is not None), 5)

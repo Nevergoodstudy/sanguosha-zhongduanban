@@ -108,7 +108,10 @@ async def test_client_cli_verifies_wss_trust_and_hostname(tmp_path, cli_env):
                 stderr=asyncio.subprocess.PIPE,
             )
             try:
-                stdout, stderr = await asyncio.wait_for(client.communicate(b"quit\n"), timeout=10)
+                # Allow for both the WebSocket open and close deadlines.
+                stdout, stderr = await asyncio.wait_for(client.communicate(b"quit\n"), timeout=25)
+            except asyncio.TimeoutError:
+                pytest.fail(f"TLS client did not terminate for {uri} (expected exit {expected_code})")
             finally:
                 if client.returncode is None:
                     client.kill()

@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -179,6 +180,7 @@ class TestMainReplayArg:
         return subprocess.run(
             [sys.executable, str(entry_point), "--lang", "en_US", "--replay", str(report), "--step"],
             cwd=report.parent,
+            env={**os.environ, "PYTHONIOENCODING": "cp1252"},
             input="\n",
             capture_output=True,
             encoding="utf-8",
