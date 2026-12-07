@@ -472,8 +472,14 @@ async def cli_client_main(server_url: str, player_name: str) -> bool:
     finally:
         if input_transport is not None:
             input_transport.close()
-        await client.disconnect()
-        await connection
+        # Stop the receive task before closing to prevent it from starting a new connection.
+        connection.cancel()
+        try:
+            await connection
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await client.disconnect()
     return True
 
 
