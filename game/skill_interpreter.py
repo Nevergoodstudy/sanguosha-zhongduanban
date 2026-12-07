@@ -8,6 +8,7 @@ DSL 优先、Python fallback。
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from i18n import t as _t
@@ -87,12 +88,7 @@ class SkillInterpreter:
             if not self._eval_condition(cond, ctx):
                 return False
 
-        # 检查代价可支付
-        for cost in dsl.cost:
-            if not self._can_pay_cost(cost, ctx):
-                return False
-
-        return True
+        return self._plan_costs(dsl, ctx) is not None
 
     def execute(
         self,
@@ -134,10 +130,13 @@ class SkillInterpreter:
             if not self._eval_condition(cond, ctx):
                 return False
 
-        # 2. 支付代价
-        for cost in dsl.cost:
-            if not self._pay_cost(cost, ctx):
-                return False
+        # 先预留全部代价，再一次提交。
+        payment = self._plan_costs(dsl, ctx)
+        if payment is None:
+            return False
+        discarded, hp_cost = payment
+        ctx.engine.discard_cards(ctx.player, discarded)
+        ctx.player.hp -= hp_cost
 
         # 3. 执行步骤
         for step in dsl.steps:
@@ -187,47 +186,41 @@ class SkillInterpreter:
         if check == "source_hand_ge":
             return ctx.source is not None and ctx.source.hand_count >= cond.get("value", 1)
 
+        if check == "hand_below_hp":
+            return ctx.player.hand_count < ctx.player.hp
+        if check == "deck_has_cards":
+            return bool(ctx.engine.deck.draw_pile or ctx.engine.deck.discard_pile)
+        if check == "draw_pile_has_cards":
+            return bool(ctx.engine.deck.draw_pile)
+
         logger.warning("Unknown DSL condition: %s", check)
-        return True  # 未知条件默认通过
+        return False
 
     # ==================== 代价 ====================
 
-    def _can_pay_cost(self, cost: dict[str, Any], ctx: DslContext) -> bool:
-        """检查代价是否可支付"""
-        if "discard" in cost:
-            info = cost["discard"]
-            count: int = info.get("count", 1)
-            return len(ctx.player.hand) >= count
-
-        if "lose_hp" in cost:
-            amount: int = cost["lose_hp"]
-            return ctx.player.hp > amount  # 必须存活
-
-        return True
-
-    def _pay_cost(self, cost: dict[str, Any], ctx: DslContext) -> bool:
-        """支付代价"""
-        if "discard" in cost:
-            info = cost["discard"]
-            count = info.get("count", 1)
-            if ctx.cards and len(ctx.cards) >= count:
-                # 使用玩家选择的牌
-                to_discard = ctx.cards[:count]
-            else:
-                # 自动选择
-                to_discard = ctx.player.hand[:count]
-            for c in to_discard:
-                if c in ctx.player.hand:
-                    ctx.player.remove_card(c)
-            ctx.engine.deck.discard(to_discard)
-            return True
-
-        if "lose_hp" in cost:
-            amount = cost["lose_hp"]
-            ctx.player.hp -= amount
-            return True
-
-        return True
+    def _plan_costs(self, dsl: SkillDsl, ctx: DslContext) -> tuple[list[Card], int] | None:
+        """Reserve distinct hand cards and the total HP cost before making changes."""
+        available = Counter(id(card) for card in ctx.player.hand)
+        candidates = ctx.cards or ctx.player.hand
+        discarded: list[Card] = []
+        hp_cost = 0
+        for cost in dsl.cost:
+            if "lose_hp" in cost:
+                hp_cost += cost["lose_hp"]
+                continue
+            count = cost["discard"].get("count", 1)
+            start = len(discarded)
+            selected = candidates[start:start + count]
+            if len(selected) != count:
+                return None
+            for card in selected:
+                if not available[id(card)]:
+                    return None
+                available[id(card)] -= 1
+                discarded.append(card)
+        if hp_cost and ctx.player.hp <= hp_cost:
+            return None
+        return discarded, hp_cost
 
     # ==================== 步骤执行 ====================
 
@@ -357,6 +350,17 @@ class SkillInterpreter:
             else:
                 for s in step.get("else", []):
                     self._exec_step(s, ctx)
+
+        elif "localized_log" in step:
+            ctx.engine.log_event(
+                "skill",
+                _t(
+                    step["localized_log"], name=ctx.player.name, player=ctx.player.name,
+                    skill=ctx.skill_name, target=ctx.target.name if ctx.target else "?",
+                    source=ctx.source.name if ctx.source else "?",
+                ),
+                source=ctx.player,
+            )
 
         # ---------- log ----------
         elif "log" in step:

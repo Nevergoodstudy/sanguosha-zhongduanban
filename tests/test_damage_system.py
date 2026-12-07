@@ -2,11 +2,33 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from game.damage_system import (
     DamageEvent,
     DamageResult,
     calculate_damage_with_modifiers,
 )
+from game.engine import GameEngine
+from game.player import Identity
+
+
+@pytest.mark.parametrize("credited", [True, False])
+def test_rebel_death_rewards_actual_attacker_only(credited):
+    engine = GameEngine()
+    engine.setup_headless_game(5, seed=42)
+    active = engine.current_player
+    attacker, *_, victim = engine.get_other_players(active)
+    victim.identity = Identity.REBEL
+    victim.hp = 1
+    for player in engine.players:
+        player.hand.clear()
+
+    engine.deal_damage(attacker if credited else None, victim, 1)
+
+    assert not victim.is_alive
+    assert not active.hand
+    assert len(attacker.hand) == (3 if credited else 0)
 
 # ==================== Dataclasses ====================
 

@@ -206,7 +206,7 @@ class NormalStrategy:
         """有杀且是敌人就继续"""
         sha_count = len(player.get_cards_by_name(CardName.SHA))
         if sha_count > 1:
-            return is_enemy(player, target)
+            return is_enemy(player, target, engine=engine)
         return False
 
     # ==================== 目标选择 ====================
@@ -214,7 +214,7 @@ class NormalStrategy:
     def _get_attack_targets(self, player: Player, engine: GameEngine) -> list[Player]:
         """获取可攻击的敌方目标"""
         targets = engine.get_targets_in_range(player)
-        return [t for t in targets if is_enemy(player, t)]
+        return [t for t in targets if is_enemy(player, t, engine=engine)]
 
     def choose_best_target(
         self, player: Player, targets: list[Player], engine: GameEngine
@@ -231,7 +231,7 @@ class NormalStrategy:
     def _choose_dismount_target(self, player: Player, engine: GameEngine) -> Player | None:
         """选择过河拆桥的目标"""
         others = engine.get_other_players(player)
-        enemies = [t for t in others if is_enemy(player, t) and t.has_any_card()]
+        enemies = [t for t in others if is_enemy(player, t, engine=engine) and t.has_any_card()]
 
         if enemies:
             with_equip = [t for t in enemies if t.equipment.has_equipment()]
@@ -246,7 +246,7 @@ class NormalStrategy:
         valid = [
             t for t in others if engine.calculate_distance(player, t) <= 1 and t.has_any_card()
         ]
-        enemies = [t for t in valid if is_enemy(player, t)]
+        enemies = [t for t in valid if is_enemy(player, t, engine=engine)]
 
         if enemies:
             return engine.rng.choice(enemies)
@@ -255,7 +255,7 @@ class NormalStrategy:
     def _choose_duel_target(self, player: Player, engine: GameEngine) -> Player | None:
         """选择决斗的目标"""
         others = engine.get_other_players(player)
-        enemies = [t for t in others if is_enemy(player, t)]
+        enemies = [t for t in others if is_enemy(player, t, engine=engine)]
 
         if enemies:
             enemies.sort(key=lambda t: t.hand_count)
@@ -279,10 +279,10 @@ class NormalStrategy:
                 and t != player
                 and engine.is_in_attack_range(wielder, t)
             ]
-            enemy_targets = [t for t in sha_targets if is_enemy(player, t)]
+            enemy_targets = [t for t in sha_targets if is_enemy(player, t, engine=engine)]
             if enemy_targets:
                 target = min(enemy_targets, key=lambda t: t.hp)
-                if not is_enemy(player, wielder):
+                if not is_enemy(player, wielder, engine=engine):
                     return [wielder, target]  # 友方借刀杀敌人，最优
                 if best_pair is None:
                     best_pair = [wielder, target]
@@ -294,7 +294,7 @@ class NormalStrategy:
         enemies = [
             t
             for t in others
-            if is_enemy(player, t)
+            if is_enemy(player, t, engine=engine)
             and t.is_alive
             and not any(c.name == CardName.LEBUSISHU for c in t.judge_area)
         ]
@@ -310,7 +310,7 @@ class NormalStrategy:
         enemies = [
             t
             for t in others
-            if is_enemy(player, t)
+            if is_enemy(player, t, engine=engine)
             and t.is_alive
             and engine.calculate_distance(player, t) <= 1
             and not any(c.name == CardName.BINGLIANG for c in t.judge_area)
@@ -323,7 +323,7 @@ class NormalStrategy:
     def _choose_huogong_target(self, player: Player, engine: GameEngine) -> Player | None:
         """选择火攻的目标 — 有手牌的敌人"""
         others = engine.get_other_players(player)
-        enemies = [t for t in others if is_enemy(player, t) and t.is_alive and t.hand_count > 0]
+        enemies = [t for t in others if is_enemy(player, t, engine=engine) and t.is_alive and t.hand_count > 0]
         if not enemies:
             return None
         enemies.sort(key=lambda t: t.hp)
@@ -332,7 +332,7 @@ class NormalStrategy:
     def _choose_tiesuo_targets(self, player: Player, engine: GameEngine) -> list[Player] | None:
         """选择铁索连环的目标 — 1-2个敌人，无合适敌人则重铸"""
         others = engine.get_other_players(player)
-        enemies = [t for t in others if is_enemy(player, t) and t.is_alive and not t.is_chained]
+        enemies = [t for t in others if is_enemy(player, t, engine=engine) and t.is_alive and not t.is_chained]
         if not enemies:
             return []  # 重铸
         # 选择1-2个敌人
@@ -342,8 +342,8 @@ class NormalStrategy:
     def _should_use_aoe(self, player: Player, engine: GameEngine) -> bool:
         """判断是否应该使用AOE"""
         others = engine.get_other_players(player)
-        enemies = [t for t in others if is_enemy(player, t)]
-        friends = [t for t in others if not is_enemy(player, t)]
+        enemies = [t for t in others if is_enemy(player, t, engine=engine)]
+        friends = [t for t in others if not is_enemy(player, t, engine=engine)]
         return len(enemies) > len(friends)
 
     # ==================== 技能决策 ====================
@@ -362,13 +362,13 @@ class NormalStrategy:
                 return len(friends) > 0
 
         elif skill_id == SkillId.FANJIAN:
-            enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p)]
+            enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine)]
             return player.hand_count > 0 and len(enemies) > 0
 
         elif skill_id == SkillId.GUOSE:
             diamond_cards = [c for c in player.hand if c.suit == CardSuit.DIAMOND]
             enemies = [
-                p for p in engine.get_other_players(player) if is_enemy(player, p) and p.is_alive
+                p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine) and p.is_alive
             ]
             return len(diamond_cards) > 0 and len(enemies) > 0
 
@@ -381,7 +381,7 @@ class NormalStrategy:
             enemies = [
                 p
                 for p in engine.get_other_players(player)
-                if is_enemy(player, p) and p.is_alive and engine.calculate_distance(player, p) <= 2
+                if is_enemy(player, p, engine=engine) and p.is_alive and engine.calculate_distance(player, p) <= 2
             ]
             return len(black_cards) > 0 and len(enemies) > 0
 
@@ -390,7 +390,7 @@ class NormalStrategy:
             enemies = [
                 p
                 for p in engine.get_other_players(player)
-                if is_enemy(player, p) and p.is_alive and p.has_any_card()
+                if is_enemy(player, p, engine=engine) and p.is_alive and p.has_any_card()
             ]
             return len(black_cards) > 0 and len(enemies) > 0
 
@@ -399,7 +399,7 @@ class NormalStrategy:
 
         elif skill_id == SkillId.SHENSU:
             enemies = [
-                p for p in engine.get_other_players(player) if is_enemy(player, p) and p.is_alive
+                p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine) and p.is_alive
             ]
             return len(enemies) > 0
 
@@ -423,7 +423,7 @@ class NormalStrategy:
                 return engine.use_active_skill(skill_id, player, targets=[target], cards=cards)
 
         elif skill_id == SkillId.FANJIAN:
-            enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p)]
+            enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine)]
             if enemies and player.hand:
                 target = engine.rng.choice(enemies)
                 card = engine.rng.choice(player.hand)
@@ -432,7 +432,7 @@ class NormalStrategy:
         elif skill_id == SkillId.GUOSE:
             diamond_cards = [c for c in player.hand if c.suit == CardSuit.DIAMOND]
             enemies = [
-                p for p in engine.get_other_players(player) if is_enemy(player, p) and p.is_alive
+                p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine) and p.is_alive
             ]
             if diamond_cards and enemies:
                 card = diamond_cards[0]
@@ -448,7 +448,7 @@ class NormalStrategy:
             enemies = [
                 p
                 for p in engine.get_other_players(player)
-                if is_enemy(player, p) and p.is_alive and engine.calculate_distance(player, p) <= 2
+                if is_enemy(player, p, engine=engine) and p.is_alive and engine.calculate_distance(player, p) <= 2
             ]
             if black_cards and enemies:
                 card = pick_least_valuable(black_cards, player)
@@ -460,7 +460,7 @@ class NormalStrategy:
             enemies = [
                 p
                 for p in engine.get_other_players(player)
-                if is_enemy(player, p) and p.is_alive and p.has_any_card()
+                if is_enemy(player, p, engine=engine) and p.is_alive and p.has_any_card()
             ]
             if black_cards and enemies:
                 card = pick_least_valuable(black_cards, player)
@@ -473,7 +473,7 @@ class NormalStrategy:
 
         elif skill_id == SkillId.SHENSU:
             enemies = [
-                p for p in engine.get_other_players(player) if is_enemy(player, p) and p.is_alive
+                p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine) and p.is_alive
             ]
             if enemies:
                 target = self._choose_target(player, enemies, engine)

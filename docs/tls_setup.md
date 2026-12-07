@@ -1,12 +1,26 @@
-# WebSocket TLS (WSS) 部署指南
+# WebSocket TLS (WSS) 配置指南
 
-## 概述
+## 局域网服务端直接启用 TLS
 
-三国杀 WebSocket 服务器默认使用 `ws://` 明文协议。**生产环境必须启用 TLS**，使用 `wss://` 加密传输。
+准备 PEM 证书链和私钥。证书须覆盖玩家连接时使用的主机名或 IP 地址，并由玩家端信任。示例通过环境变量启动服务端。
 
-推荐方案：**Nginx 反向代理 + Let's Encrypt 证书**，游戏服务器本身无需修改代码。
+```sh
+SANGUOSHA_WS_SSL_CERT=/path/to/fullchain.pem \
+SANGUOSHA_WS_SSL_KEY=/path/to/privkey.pem \
+sanguosha --server 127.0.0.1:8765 --lan-preview
+```
 
-## 架构
+连接时填写完整地址。以下示例要求证书的 Subject Alternative Name 包含 `127.0.0.1`。
+
+```sh
+sanguosha --connect wss://127.0.0.1:8765 --name 玩家一
+```
+
+服务端须同时收到 `SANGUOSHA_WS_SSL_CERT` 和 `SANGUOSHA_WS_SSL_KEY`。Python 客户端使用其默认信任库和主机名校验。使用私有 CA 时，可为客户端进程设置 `SSL_CERT_FILE=/path/to/ca.pem`，指向包含可信 CA 的 PEM 文件。
+
+## 使用现有 Nginx 终止 TLS
+
+### 架构
 
 ```
 客户端 ──wss://──> Nginx (:443) ──ws://──> 游戏服务器 (:8765)
@@ -15,7 +29,7 @@
                证书管理
 ```
 
-## 步骤 1: 获取 TLS 证书
+### 获取 TLS 证书
 
 使用 Let's Encrypt（免费）或商业 CA。以 Certbot 为例：
 
@@ -28,7 +42,7 @@ sudo certbot certonly --standalone -d game.example.com
 - 证书链: `/etc/letsencrypt/live/game.example.com/fullchain.pem`
 - 私钥: `/etc/letsencrypt/live/game.example.com/privkey.pem`
 
-## 步骤 2: Nginx 配置
+### 配置 Nginx
 
 文件: `/etc/nginx/sites-available/sanguosha`
 
@@ -81,36 +95,14 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-## 步骤 3: Docker Compose 集成
+### Docker Compose 与宿主机 Nginx
 
-如果使用 Docker 部署，在 `docker-compose.prod.yml` 中添加 Nginx 服务：
+默认 Compose 将容器的 WebSocket 端口发布到宿主机的 `127.0.0.1:8765`，可供宿主机上的 Nginx 访问。经代理连接时，单 IP 连接上限按游戏服务端看到的代理连接来源计算。
 
-```yaml
-services:
-  nginx:
-    image: nginx:alpine
-    ports:
-      - "443:443"
-      - "80:80"
-    volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
-    depends_on:
-      - game-server
+### 通过 Nginx 连接
 
-  game-server:
-    # 生产环境不暴露 8765 端口到宿主机
-    expose:
-      - "8765"
-```
-
-## 步骤 4: 客户端连接
-
-客户端连接地址从 `ws://` 改为 `wss://`：
-
-```python
-# net/client.py 中修改连接地址
-uri = "wss://game.example.com"
+```sh
+sanguosha --connect wss://game.example.com --name 玩家一
 ```
 
 ## 安全建议

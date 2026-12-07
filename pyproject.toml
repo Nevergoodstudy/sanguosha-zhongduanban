@@ -1,6 +1,6 @@
 [project]
 name = "sanguosha"
-version = "4.0.0"
+version = "4.1.0"
 description = "三国杀命令行终端游戏"
 readme = "README.md"
 license = {text = "MIT"}
@@ -10,10 +10,11 @@ authors = [
 keywords = ["game", "card-game", "three-kingdoms", "sanguosha"]
 
 dependencies = [
-    "pydantic>=2.0,<3",
-    "rich>=13.0.0",
-    "textual>=0.40.0",
-    "websockets>=12.0",
+    "pydantic>=2.10,<3",
+    "rich>=13.3.3",
+    "textual>=0.89.1",
+    "typing-extensions>=4.12.2",
+    "websockets>=14.0",
 ]
 requires-python = ">=3.10"
 
@@ -142,13 +143,6 @@ omit = [
     "*/tests/*",
     "*/__pycache__/*",
     "game/context.py",
-    # UI 层需要 Textual Pilot 集成测试，暂排除以免拉低覆盖率
-    "ui/textual_ui/modals/*",
-    "ui/textual_ui/widgets/*",
-    "ui/textual_ui/screens/game_play.py",
-    "ui/textual_ui/screens/hero_select.py",
-    "ui/textual_ui/bridge.py",
-    "ui/input_safety.py",
 ]
 
 [tool.coverage.report]

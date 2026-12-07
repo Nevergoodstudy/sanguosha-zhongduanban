@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from i18n import card_name
 from i18n import t as _t
 
 from .card import CardName, CardSubtype
@@ -374,7 +375,7 @@ class CombatSystem:
                             "combat.wuxie_played",
                             name=responder.name,
                             action=action_text,
-                            card=trick_card.name,
+                            card=card_name(trick_card.name),
                         ),
                     )
                     is_cancelled = not is_cancelled

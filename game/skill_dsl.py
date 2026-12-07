@@ -61,6 +61,10 @@ VALID_CONDITIONS = {
     "distance_le",  # 与目标距离 <= value
     "target_hand_ge_hp",  # 目标手牌 >= 自己体力
     "target_hand_le_range",  # 目标手牌 <= 自己攻击范围
+    "source_hand_ge",
+    "hand_below_hp",
+    "deck_has_cards",
+    "draw_pile_has_cards",
 }
 
 
@@ -85,6 +89,7 @@ VALID_STEPS = {
     "get_card",  # 获取牌
     "flip",  # 翻面
     "log",  # 日志
+    "localized_log",
     "if",  # 条件分支
     "skip_phase",  # 跳过阶段
 }
@@ -130,6 +135,21 @@ class SkillDsl:
         valid_triggers = {t.value for t in DslTrigger}
         if self.trigger not in valid_triggers:
             errors.append(f"unknown trigger: {self.trigger}")
+
+        for condition in self.condition:
+            if condition.get("check") not in VALID_CONDITIONS:
+                errors.append(f"unknown condition: {condition.get('check')}")
+                continue
+            for key in ("min", "value"):
+                if key in condition and (type(condition[key]) is not int or condition[key] < 0):
+                    errors.append(f"invalid condition value: {condition[key]}")
+        for cost in self.cost:
+            if len(cost) != 1 or not cost.keys() <= VALID_COSTS:
+                errors.append(f"invalid cost: {cost}")
+                continue
+            value = cost["discard"].get("count", 1) if "discard" in cost else cost["lose_hp"]
+            if type(value) is not int or value < 1:
+                errors.append(f"invalid cost amount: {value}")
 
         # 步骤
         for i, step in enumerate(self.steps):

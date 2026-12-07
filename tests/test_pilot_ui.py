@@ -7,8 +7,10 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
-from textual.widgets import Button, RichLog, Select, Static
+from textual.widgets import Button, OptionList, RichLog, Select, Static
 
+from game.card import CardSubtype
+from game.events import EventType
 from game.match_history import MatchHistory
 from i18n import get_locale, set_locale, t
 from ui.textual_ui.app import SanguoshaApp
@@ -22,6 +24,8 @@ from ui.textual_ui.screens.main_menu import MainMenuScreen
 from ui.textual_ui.screens.rules import RulesScreen
 from ui.textual_ui.widgets.hp_bar import HPBar
 from ui.textual_ui.widgets.phase_indicator import PHASES, PhaseIndicator
+from ui.textual_ui.widgets.play_area import PlayArea
+from ui.textual_ui.widgets.player_panel import PlayerPanel
 
 # ==================== App Smoke Test ====================
 
@@ -250,7 +254,7 @@ async def test_keyboard_practice_match_saves_report(size, locale, tmp_path, monk
             await pilot.resize_terminal(*size)
             await pilot.pause()
             assert play_screen.has_class("compact")
-        for selector in ("#battle-log", "#info-panel", "#btn-end"):
+        for selector in ("#battle-log", "#info-scroll", "#btn-end"):
             widget = play_screen.query_one(selector)
             assert widget.content_region.height > 0
             assert play_screen.region.contains_region(widget.region)
@@ -316,11 +320,104 @@ async def test_keyboard_practice_match_saves_report(size, locale, tmp_path, monk
         await pilot.press("shift+tab", "enter")
         await pilot.pause()
         assert app.screen.focused.id == "hero-0"
+        assert not any(isinstance(screen, GamePlayScreen) for screen in app.screen_stack)
+        await pilot.press("enter")
+        await wait_for_ui(can_play)
+        assert app.screen is not play_screen
+        assert play_screen.engine is engine
+        assert app.screen.engine.match_id != engine.match_id
+        assert sum(isinstance(screen, GamePlayScreen) for screen in app.screen_stack) == 1
     report = MatchHistory().latest()
     assert report.winner == "lord"
     assert report.game_seed == 42
     assert report.match_id == engine.match_id
     assert report.actions == engine.action_log
+    assert report.duration_seconds > 0
+    assert report.players[0].cards_played == 3
+    assert report.players[0].damage_dealt == report.players[1].damage_taken == 1
+    assert report.players[0].kills == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("subtype", [CardSubtype.FIRE_ATTACK, CardSubtype.THUNDER_ATTACK])
+async def test_elemental_attack_prompts_for_target_and_uses_the_card(monkeypatch, tmp_path, subtype):
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp()
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("tab", "enter", "enter")
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, GamePlayScreen)
+        engine = app._engine
+        player = engine.human_player
+        attack = next(card for card in engine.deck.draw_pile if card.subtype is subtype)
+        engine.deck.draw_pile.remove(attack)
+        player.hand[0] = attack
+        screen._refresh_display()
+        await pilot.pause()
+
+        await pilot.press("1")
+        assert isinstance(app.screen, TargetSelectModal)
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert attack not in player.hand
+        assert engine.action_log[0]["data"]["card_id"] == attack.id
+
+
+@pytest.mark.asyncio
+async def test_keyboard_selects_second_available_skill_and_can_cancel(monkeypatch, tmp_path, request):
+    import json
+
+    request.addfinalizer(lambda locale=get_locale(): set_locale(locale))
+    set_locale("en_US")
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("SANGUOSHA_SKILL_DIR", str(tmp_path))
+    (tmp_path / "focus.json").write_text(json.dumps({
+        "focus": {
+            "hero_id": "liubei",
+            "name": "Focus",
+            "description": "Draw one card.",
+            "trigger": "active",
+            "limit": 1,
+            "steps": [{"draw": 1}],
+        }
+    }), encoding="utf-8")
+
+    app = SanguoshaApp()
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("tab", "enter", "enter")
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, GamePlayScreen)
+        skill = screen.query_one("#btn-skill", Button)
+        assert not skill.disabled
+        player = app._engine.human_player
+        assert app._engine.skill_system.get_usable_skills(player) == ["rende", "focus"]
+        hands_before = player.hand_count
+
+        skill.focus()
+        await pilot.press("enter")
+        assert app.screen.is_modal
+        await pilot.press("escape")
+        assert app.screen is screen
+        assert player.hand_count == hands_before
+        assert not app._engine.action_log
+
+        await pilot.pause(skill.active_effect_duration)
+        await pilot.press("enter")
+        await pilot.pause()
+        choices = app.screen.query_one(OptionList)
+        assert app.screen.focused is choices
+        await pilot.press("end")
+        assert choices.highlighted == 1
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.screen is screen
+        assert player.hand_count == hands_before + 1
+        assert app._engine.action_log[-1]["data"]["skill_id"] == "focus"
+        assert app._engine.skill_system.get_usable_skills(player) == ["rende"]
+        await pilot.press("q")
 
 
 @pytest.mark.asyncio
@@ -448,6 +545,59 @@ class TestHPBarWidget:
             bar.update_hp(1, 4)
             assert bar.hp == 1
             assert bar.max_hp == 4
+
+
+@pytest.mark.asyncio
+async def test_keyboard_reaches_all_eight_seats_in_english_high_contrast(monkeypatch, tmp_path, request):
+    request.addfinalizer(lambda locale=get_locale(): set_locale(locale))
+    set_locale("en_US")
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp(high_contrast=True)
+
+    async with app.run_test(size=(80, 24)) as pilot:
+        assert app.theme == "high_contrast"
+        assert app.title == "Sanguosha - Terminal Edition"
+        assert app.get_css_variables()["foreground"].lower() == "#ffffff"
+        await pilot.press("enter")
+        await pilot.pause()
+        select = app.screen.query_one("#sel-count", Select)
+        assert app.screen.focused is select
+        await pilot.press("enter", "end", "enter")
+        assert select.value == 8
+        go = app.screen.query_one("#btn-go", Button)
+        assert app.screen.region.contains_region(go.region)
+        await pilot.press("shift+tab", "enter")
+        hero = app.screen.query_one("#hero-0", Button)
+        assert "HP" in str(hero.label)
+        assert not any("\u4e00" <= ch <= "\u9fff" for ch in str(hero.label))
+
+        await pilot.press("enter")
+        await pilot.pause()
+        play = app.screen
+        assert isinstance(play, GamePlayScreen)
+        assert play.query_one("#info-panel", Static)
+        assert play.query_one("#battle-log", RichLog).content_region.height > 1
+        opponents = play.query_one("#opponents")
+        seats = list(opponents.query(PlayerPanel))
+        assert len(seats) == 7
+        for seat in seats:
+            await pilot.press("s")
+            await pilot.pause()
+            assert play.focused is seat
+            assert opponents.content_region.overlaps(seat.content_region)
+        await pilot.press("s")
+        assert play.focused is seats[0]
+        assert play.region.contains_region(play.query_one("#btn-end", Button).region)
+
+        # An ordinary log sentence cannot impersonate a card event.
+        area = play.query_one(PlayArea)
+        before = area.last_play_text
+        play._log("Player1 used a card in prose.")
+        assert area.last_play_text == before
+        app._engine.event_bus.emit(EventType.CARD_USED, message="Test card event")
+        await pilot.pause()
+        assert area.last_play_text == "Test card event"
+        await pilot.press("q")
 
 
 class TestPhaseIndicatorWidget:

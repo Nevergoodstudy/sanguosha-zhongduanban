@@ -6,6 +6,8 @@
 - 新增动作/请求系统 (actions.py) 实现 UI/逻辑分离
 """
 
+from importlib.metadata import PackageNotFoundError, version
+
 from .actions import (
     ActionExecutor,
     ActionType,
@@ -69,9 +71,7 @@ __all__ = [
 ]
 
 try:
-    from importlib.metadata import version as _get_version
-
-    __version__ = _get_version("sanguosha")
-except Exception:
-    __version__ = "3.0.0"  # fallback, keep in sync with pyproject.toml
+    __version__ = version("sanguosha")
+except PackageNotFoundError:
+    __version__ = "source"
 __author__ = "Sanguosha Dev Team"

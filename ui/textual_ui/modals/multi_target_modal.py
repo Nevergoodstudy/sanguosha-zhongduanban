@@ -100,7 +100,7 @@ class MultiTargetModal(AnimatedModalScreen[Optional[list[int]]]):
             yield Static(self._prompt, id="mt-title", markup=False)
             yield Static(self._selection_text(), id="mt-hint")
             for i, t in enumerate(self._targets):
-                hero_name = t.hero.name if t.hero else "?"
+                hero_name = t.hero.display_name if t.hero else "?"
                 hp_bar = "●" * t.hp + "○" * (t.max_hp - t.hp)
                 identity_str = ""
                 if hasattr(t, "identity") and t.identity == Identity.LORD:

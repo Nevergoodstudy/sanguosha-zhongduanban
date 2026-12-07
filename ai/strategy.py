@@ -36,31 +36,29 @@ class AIStrategy(Protocol):
 # ==================== 共享工具函数 ====================
 
 
+def visible_identity(player: Player, target: Player) -> Identity | None:
+    """Return the observer's own role, the lord's role, or a revealed role."""
+    if target is player or not target.is_alive or target.identity == Identity.LORD:
+        return target.identity
+    return None
+
+
 def is_enemy(player: Player, target: Player, *, engine: GameEngine | None = None) -> bool:
-    """判断目标是否为敌人
-
-    Args:
-        player: 判断主体
-        target: 目标玩家
-        engine: 可选，提供后可获取精确的存活人数（影响间谍策略）
-    """
+    """Include unknown roles as possible targets and respect known allies."""
+    if target is player:
+        return False
     my_identity = player.identity
-    target_identity = target.identity
+    target_identity = visible_identity(player, target)
 
-    if my_identity == Identity.LORD or my_identity == Identity.LOYALIST:
-        return target_identity in [Identity.REBEL, Identity.SPY]
-    elif my_identity == Identity.REBEL:
-        return target_identity in [Identity.LORD, Identity.LOYALIST]
-    elif my_identity == Identity.SPY:
-        # BUG-FIX: 之前只计算 player+target 两人，永远为 2，导致间谍始终视所有人为敌
-        if engine is not None:
-            alive_count = len(engine.get_alive_players())
-        else:
-            # 无 engine 时保守估计：假设非最终对决阶段
-            alive_count = 3
-        if alive_count <= 2:
-            return True  # 最后单挑阶段，所有人都是敌人
-        # 前期帮主公清反贼，中期帮反贼削弱主公阵营
+    if target_identity is None:
+        return True
+    if my_identity in (Identity.LORD, Identity.LOYALIST):
+        return target_identity in (Identity.REBEL, Identity.SPY)
+    if my_identity == Identity.REBEL:
+        return target_identity in (Identity.LORD, Identity.LOYALIST)
+    if my_identity == Identity.SPY:
+        if engine is not None and len(engine.get_alive_players()) <= 2:
+            return True
         return target_identity == Identity.REBEL
 
     return False
@@ -68,7 +66,7 @@ def is_enemy(player: Player, target: Player, *, engine: GameEngine | None = None
 
 def get_friends(player: Player, engine: GameEngine) -> list[Player]:
     """获取友方玩家"""
-    return [p for p in engine.get_other_players(player) if not is_enemy(player, p)]
+    return [p for p in engine.get_other_players(player) if not is_enemy(player, p, engine=engine)]
 
 
 def card_priority(card: Card) -> int:

@@ -18,9 +18,11 @@ from random import Random
 from typing import TYPE_CHECKING, Optional
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Container
 from textual.widgets import Button, Static
 
+from i18n import card_name, t
 from ui.textual_ui.modals.base import AnimatedModalScreen
 
 if TYPE_CHECKING:
@@ -29,6 +31,8 @@ if TYPE_CHECKING:
 
 class CardPickModal(AnimatedModalScreen[Optional[int]]):
     """从目标玩家选一张牌"""
+
+    BINDINGS = [Binding("escape", "cancel", show=False)]
 
     DEFAULT_CSS = """
     CardPickModal {
@@ -76,22 +80,19 @@ class CardPickModal(AnimatedModalScreen[Optional[int]]):
 
     def compose(self) -> ComposeResult:
         target = self._target
-        hero_name = target.hero.name if target.hero else "?"
+        hero_name = target.hero.display_name if target.hero else "?"
 
         with Container(id="cardpick-container"):
             yield Static(
-                f"🃏 从 {target.name}({hero_name}) 选择一张牌",
+                t("ui.modal.pick_title", name=target.name, hero=hero_name),
                 id="cardpick-title",
             )
 
             # 手牌区（背面，只显示 N 张可选）
             hand_count = target.hand_count if hasattr(target, "hand_count") else len(target.hand)
             if hand_count > 0:
-                yield Static(
-                    "[bold]📋 手牌区[/bold]（随机抽取）", classes="pick-section", markup=True
-                )
                 yield Button(
-                    f"🎴 手牌 ({hand_count} 张，随机抽取)",
+                    t("ui.modal.pick_hand", count=hand_count),
                     id="pick-hand",
                     classes="pick-btn",
                     variant="primary",
@@ -102,16 +103,16 @@ class CardPickModal(AnimatedModalScreen[Optional[int]]):
             if hasattr(target, "equipment"):
                 eq = target.equipment
                 for slot_name, card in [
-                    ("武器", eq.weapon),
-                    ("防具", eq.armor),
-                    ("进攻马", eq.horse_minus),
-                    ("防御马", eq.horse_plus),
+                    (t("ui.equip.weapon"), eq.weapon),
+                    (t("ui.equip.armor"), eq.armor),
+                    (t("ui.equip.attack_horse"), eq.horse_minus),
+                    (t("ui.equip.defense_horse"), eq.horse_plus),
                 ]:
                     if card:
                         equip_cards.append((slot_name, card))
 
             if equip_cards:
-                yield Static("[bold]⚙ 装备区[/bold]", classes="pick-section", markup=True)
+                yield Static(t("ui.modal.pick_equipment"), classes="pick-section", markup=True)
                 for slot_name, card in equip_cards:
                     # 找到这张牌在 all_cards 中的索引
                     try:
@@ -122,13 +123,17 @@ class CardPickModal(AnimatedModalScreen[Optional[int]]):
                         getattr(card.suit, "value", ""), "?"
                     )
                     yield Button(
-                        f"{slot_name}: {suit_icon}{card.number_str} {card.name}",
+                        f"{slot_name}: {suit_icon}{card.number_str} {card_name(card.name)}",
                         id=f"pick-{idx}",
                         classes="pick-btn",
                         variant="warning",
                     )
 
-            yield Button("❌ 取消", id="btn-cancel-pick", variant="error")
+            yield Button(t("ui.modal.cancel"), id="btn-cancel-pick", variant="error")
+
+    def action_cancel(self) -> None:
+        """Dismiss without choosing a card."""
+        self.dismiss(None)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         btn_id = event.button.id or ""

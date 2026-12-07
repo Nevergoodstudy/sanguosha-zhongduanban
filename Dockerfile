@@ -38,9 +38,9 @@ USER sanguosha
 # WebSocket 服务端口
 EXPOSE 8765
 
-# 健康检查（每 30 秒检测 WebSocket 端口可达）
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD python -c "import socket; s=socket.socket(); s.settimeout(3); s.connect(('localhost',8765)); s.close()" || exit 1
+# 健康检查使用与服务端相同的监听端口配置
+HEALTHCHECK --interval=30s --start-period=5s --timeout=5s --retries=3 \
+    CMD ["python", "-c", "import socket; from game.config import get_config; socket.create_connection(('127.0.0.1', get_config().websocket_port), timeout=3).close()"]
 
 # 默认启动 WebSocket 服务器
-CMD ["python", "-m", "net.server", "--host", "0.0.0.0", "--port", "8765"]
+CMD ["sanguosha", "--server", "0.0.0.0", "--lan-preview"]

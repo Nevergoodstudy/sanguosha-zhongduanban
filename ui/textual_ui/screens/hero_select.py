@@ -10,6 +10,7 @@ from textual.containers import Container
 from textual.screen import Screen
 from textual.widgets import Button, Static
 
+from i18n import kingdom_name
 from i18n import t as _t
 
 if TYPE_CHECKING:
@@ -27,6 +28,7 @@ class HeroSelectScreen(Screen):
     #hero-box {
         width: 80;
         height: auto;
+        max-width: 100%;
         max-height: 90%;
         border: double magenta;
         padding: 1 2;
@@ -106,9 +108,9 @@ class HeroSelectScreen(Screen):
         box.query_one("#hero-title", Static).update(f"🎭 {title}")
 
         for i, hero in enumerate(self.heroes):
-            kingdom = hero.kingdom.chinese_name
-            skills_text = " / ".join(f"【{s.display_name}】" for s in hero.skills)
-            label = f"{hero.name} [{kingdom}] HP:{hero.max_hp}  {skills_text}"
+            kingdom = kingdom_name(hero.kingdom.value)
+            skills_text = " / ".join(s.display_name for s in hero.skills)
+            label = _t("ui.hero.option", hero=hero.display_name, kingdom=kingdom, hp=hero.max_hp, skills=skills_text)
             btn = Button(label, id=f"hero-{i}", classes="hero-btn", variant="primary")
             box.mount(btn)
         self.call_after_refresh(lambda: self.query_one("#hero-0").focus())

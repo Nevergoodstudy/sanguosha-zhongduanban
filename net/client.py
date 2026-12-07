@@ -84,15 +84,15 @@ class GameClient:
 
             self._ws = await websockets.connect(self.server_url)
             self._connected = True
-            logger.info(f"已连接到 {self.server_url}")
+            logger.info("已连接到服务端")
             if self._on_connect:
                 await self._on_connect()
             return True
         except ImportError:
             logger.error("需要安装 websockets: pip install websockets")
             return False
-        except Exception as e:
-            logger.error(f"连接失败: {e}")
+        except Exception as error:
+            logger.error("连接失败 (%s)", type(error).__name__)
             self._connected = False
             return False
 
@@ -339,8 +339,11 @@ class GameClient:
 # ==================== CLI 客户端 ====================
 
 
-async def cli_client_main(server_url: str, player_name: str) -> None:
+async def cli_client_main(server_url: str, player_name: str) -> bool:
     """Run the interactive LAN client."""
+    logging.getLogger("websockets").setLevel(logging.INFO)
+    if "://" not in server_url:
+        server_url = f"ws://{server_url}"
     client = GameClient(server_url)
     client.player_name = player_name
     current: ServerMsg | None = None
@@ -407,8 +410,8 @@ async def cli_client_main(server_url: str, player_name: str) -> None:
     )
     client.on(MsgType.ERROR, lambda msg: print(msg.data["message"], flush=True))
     if not await client.connect():
-        print("连接失败，请检查服务器地址。", flush=True)
-        return
+        print("连接失败，请检查服务器地址或 TLS 证书。", file=sys.stderr, flush=True)
+        return False
 
     reader = None
     input_transport = None
@@ -469,8 +472,15 @@ async def cli_client_main(server_url: str, player_name: str) -> None:
     finally:
         if input_transport is not None:
             input_transport.close()
-        await client.disconnect()
-        await connection
+        # Stop the receive task before closing to prevent it from starting a new connection.
+        connection.cancel()
+        try:
+            await connection
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await client.disconnect()
+    return True
 
 
 def main() -> None:
@@ -482,7 +492,8 @@ def main() -> None:
     parser.add_argument("--name", default="玩家", help="玩家名称")
 
     args = parser.parse_args()
-    asyncio.run(cli_client_main(args.server, args.name))
+    if not asyncio.run(cli_client_main(args.server, args.name)):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

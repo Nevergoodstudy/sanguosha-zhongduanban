@@ -9,6 +9,8 @@ from __future__ import annotations
 from textual.reactive import reactive
 from textual.widgets import Static
 
+from i18n import t
+
 PHASES = [
     ("prepare", "准备"),
     ("judge", "判定"),
@@ -38,21 +40,22 @@ class PhaseIndicator(Static):
 
     def render(self) -> str:
         parts = []
-        for phase_id, label in PHASES:
+        for phase_id, _ in PHASES:
+            label = t(f"ui.phase.{phase_id}")
             if phase_id == self.current_phase:
-                parts.append(f"[bold $accent]▶ {label}[/bold $accent]")
+                parts.append(f"[bold]▶ {label}[/bold]")
             else:
-                parts.append(f"[dim]  {label}[/dim]")
+                parts.append(label)
         phase_bar = " → ".join(parts)
 
         # 右侧额外信息
         info_parts = []
         if self.round_count > 0:
-            info_parts.append(f"R{self.round_count}")
+            info_parts.append(t("ui.phase.round", count=self.round_count))
         if self.deck_count >= 0:
-            info_parts.append(f"🃏{self.deck_count}")
+            info_parts.append(t("ui.phase.deck", count=self.deck_count))
         if self.discard_count > 0:
-            info_parts.append(f"🗑{self.discard_count}")
+            info_parts.append(t("ui.phase.discard_pile", count=self.discard_count))
         if self.current_player_name:
             info_parts.append(f"[bold]{self.current_player_name}[/bold]")
         info_str = "  ".join(info_parts)

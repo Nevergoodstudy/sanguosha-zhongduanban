@@ -12,8 +12,9 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
+
+from textual.theme import Theme
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,6 @@ class ThemeManager:
 
     管理 Textual CSS 变量式主题切换。
     高对比度模式使用更鲜明的颜色边界、纯黑背景和纯白文本，
-    符合 WCAG 2.1 AA 级别的对比度要求。
     """
 
     def __init__(self, theme_name: str = "default") -> None:
@@ -105,6 +105,24 @@ class ThemeManager:
             return False
         self._current = name
         return True
+
+    def textual_theme(self) -> Theme:
+        """Convert the current palette to a Textual theme."""
+        colors = self.colors
+        return Theme(
+            name=self.current_theme,
+            primary=colors.primary,
+            secondary=colors.secondary,
+            accent=colors.accent,
+            error=colors.error,
+            warning=colors.warning,
+            success=colors.success,
+            foreground=colors.text,
+            background=colors.background,
+            surface=colors.surface,
+            text_alpha=1,
+            variables={"text-muted": colors.text_muted, "foreground-muted": colors.text_muted},
+        )
 
     def get_css(self) -> str:
         """生成当前主题的 Textual CSS 变量覆盖。"""

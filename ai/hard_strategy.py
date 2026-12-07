@@ -12,7 +12,7 @@ from game.card import CardName
 from game.player import Identity
 
 from .normal_strategy import NormalStrategy
-from .strategy import is_enemy, smart_discard
+from .strategy import is_enemy, smart_discard, visible_identity
 
 if TYPE_CHECKING:
     from game.card import Card
@@ -70,7 +70,7 @@ class ThreatEvaluator:
 
     def get_highest_threat_enemy(self, player: Player, engine: GameEngine) -> Player | None:
         """获取威胁值最高的敌人"""
-        enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p)]
+        enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine)]
         if not enemies:
             return None
         enemies.sort(key=lambda p: self.threat_values.get(p.id, 0), reverse=True)
@@ -101,8 +101,8 @@ class ThreatEvaluator:
             power += 10
 
         # 特殊卡牌加成
-        tao_count = len(player.get_cards_by_name(CardName.TAO))
-        power += tao_count * 15
+        if player is self.owner:
+            power += len(player.get_cards_by_name(CardName.TAO)) * 15
 
         # 武将技能加成
         if player.hero:
@@ -122,15 +122,15 @@ class ThreatEvaluator:
             danger += 30
 
         # 无闪危险
-        if not player.get_cards_by_name(CardName.SHAN):
+        if player is self.owner and not player.get_cards_by_name(CardName.SHAN):
             danger += 20
 
         # 无桃危险
-        if not player.get_cards_by_name(CardName.TAO):
+        if player is self.owner and not player.get_cards_by_name(CardName.TAO):
             danger += 15
 
         # 敌人数量和威胁
-        enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p)]
+        enemies = [p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine)]
         for enemy in enemies:
             if enemy.is_alive:
                 danger += enemy.hand_count * 2
@@ -157,9 +157,9 @@ class IdentityPredictor:
         Returns:
             各身份的概率字典
         """
-        # 主公身份公开
-        if target.identity == Identity.LORD:
-            return {"lord": 1.0, "loyalist": 0.0, "rebel": 0.0, "spy": 0.0}
+        identity = visible_identity(self.owner, target)
+        if identity is not None:
+            return {role.value: float(role == identity) for role in Identity}
 
         # 初始概率（基于人数分布）
         probs = {"lord": 0.0, "loyalist": 0.25, "rebel": 0.50, "spy": 0.25}
@@ -198,23 +198,27 @@ class IdentityPredictor:
         if not target:
             return
 
+        identity = visible_identity(self.owner, target)
         # 攻击主公 → 可能是反贼
-        if action_type == "attack" and target.identity == Identity.LORD:
+        if action_type == "attack" and identity == Identity.LORD:
             self.identity_guess[actor.id] = Identity.REBEL
 
         # 救援主公 → 可能是忠臣
-        elif action_type == "save" and target.identity == Identity.LORD:
+        elif action_type == "save" and identity == Identity.LORD:
             self.identity_guess[actor.id] = Identity.LOYALIST
 
         # 帮助主公/忠臣 → 可能是忠臣
-        elif action_type == "help" and target.identity in [Identity.LORD, Identity.LOYALIST]:
+        elif action_type == "help" and identity in (Identity.LORD, Identity.LOYALIST):
             if actor.id not in self.identity_guess:
                 self.identity_guess[actor.id] = Identity.LOYALIST
 
         # 伤害忠臣 → 可能是反贼
-        elif action_type == "harm" and target.identity == Identity.LOYALIST:
-            if actor.id not in self.identity_guess:
-                self.identity_guess[actor.id] = Identity.REBEL
+        elif (
+            action_type == "harm"
+            and identity == Identity.LOYALIST
+            and actor.id not in self.identity_guess
+        ):
+            self.identity_guess[actor.id] = Identity.REBEL
 
 
 class HardStrategy:
@@ -256,7 +260,7 @@ class HardStrategy:
         """有杀且是敌人就继续"""
         sha_count = len(player.get_cards_by_name(CardName.SHA))
         if sha_count > 1:
-            return is_enemy(player, target)
+            return is_enemy(player, target, engine=engine)
         return False
 
     # ==================== 局势评估 ====================
@@ -283,18 +287,24 @@ class HardStrategy:
 
             power = self.threat_evaluator.calculate_player_power(p, engine)
 
-            if p.identity == Identity.LORD:
+            identity = visible_identity(player, p)
+            if identity == Identity.LORD:
                 lord_score += power * 1.5
                 lord_alive = True
-            elif p.identity == Identity.LOYALIST:
+            elif identity == Identity.LOYALIST:
                 lord_score += power
                 loyalist_count += 1
-            elif p.identity == Identity.REBEL:
+            elif identity == Identity.REBEL:
                 rebel_score += power
                 rebel_count += 1
-            elif p.identity == Identity.SPY:
+            elif identity == Identity.SPY:
                 spy_score += power
                 spy_count += 1
+            if identity is None:
+                probabilities = self.identity_predictor.infer_identity(p, engine)
+                lord_score += power * probabilities["loyalist"]
+                rebel_score += power * probabilities["rebel"]
+                spy_score += power * probabilities["spy"]
 
         total_score = lord_score + rebel_score + spy_score
         if total_score == 0:
@@ -337,15 +347,9 @@ class HardStrategy:
             elif target.hp <= 2:
                 value += 30
 
-            # 无闪更容易命中
-            shan_count = len(target.get_cards_by_name(CardName.SHAN))
-            if shan_count == 0:
+            # 空手是公开信息，也影响防御能力。
+            if target.hand_count == 0:
                 value += 25
-
-            # 无桃更容易击杀
-            tao_count = len(target.get_cards_by_name(CardName.TAO))
-            if tao_count == 0:
-                value += 15
 
             # 敌方战力高的优先攻击
             power = self.threat_evaluator.calculate_player_power(target, engine)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -39,12 +40,14 @@ async def verify_lan_cli(binary: Path, workdir: Path, env: dict[str, str]) -> No
             await asyncio.wait_for(wait_for_line(client, "create ["), timeout=15)
         host, guest = clients
         assert host.stdin is not None and guest.stdin is not None
+        started = time.monotonic()
         host.stdin.write(b"create 2\n")
         await host.stdin.drain()
         room_id = await asyncio.wait_for(wait_for_line(host, "房间 "), timeout=5)
         guest.stdin.write(f"join {room_id}\n".encode("utf-8"))
         await guest.stdin.drain()
         assert await asyncio.wait_for(wait_for_line(guest, "房间 "), timeout=5) == room_id
+        print(f"Loopback room creation and join: {(time.monotonic() - started) * 1000:.1f} ms")
         host.stdin.write(b"quit\n")
         await host.stdin.drain()
         guest.stdin.close()
@@ -62,7 +65,11 @@ async def verify_lan_cli(binary: Path, workdir: Path, env: dict[str, str]) -> No
 def main(binary: Path) -> None:
     with TemporaryDirectory(prefix="sanguosha-lan-smoke-") as directory:
         workdir = Path(directory)
-        env = {**os.environ, "SANGUOSHA_LOG_FILE": str(workdir / "game.log")}
+        env = {
+            **os.environ,
+            "PYTHONIOENCODING": "utf-8",
+            "SANGUOSHA_LOG_FILE": str(workdir / "game.log"),
+        }
         asyncio.run(verify_lan_cli(binary, workdir, env))
     print("Packaged LAN clients created and joined a loopback room, then exited on quit and EOF.")
 

@@ -633,7 +633,7 @@ class TestAIStrategyUtils:
         from ai.strategy import is_enemy
 
         lord = _mock_player(identity=Identity.LORD)
-        loyalist = _mock_player(identity=Identity.LOYALIST)
+        loyalist = _mock_player(identity=Identity.LOYALIST, alive=False)
         assert is_enemy(lord, loyalist) is False
 
     def test_is_enemy_rebel_vs_lord(self):
@@ -647,7 +647,7 @@ class TestAIStrategyUtils:
         from ai.strategy import is_enemy
 
         r1 = _mock_player(identity=Identity.REBEL)
-        r2 = _mock_player(identity=Identity.REBEL)
+        r2 = _mock_player(identity=Identity.REBEL, alive=False)
         assert is_enemy(r1, r2) is False
 
     def test_is_enemy_spy_vs_rebel(self):
@@ -773,7 +773,7 @@ class TestAIStrategyUtils:
         from ai.strategy import get_friends
 
         lord = _mock_player("Lord", identity=Identity.LORD)
-        loyalist = _mock_player("Loyalist", identity=Identity.LOYALIST)
+        loyalist = _mock_player("Loyalist", identity=Identity.LOYALIST, alive=False)
         rebel = _mock_player("Rebel", identity=Identity.REBEL)
         engine = _mock_engine()
         engine.get_other_players = MagicMock(return_value=[loyalist, rebel])

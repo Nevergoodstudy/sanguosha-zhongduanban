@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
 import tempfile
 from pathlib import Path
 
@@ -68,6 +69,92 @@ def _make_result(**overrides) -> MatchResult:
     )
     defaults.update(overrides)
     return MatchResult(**defaults)
+
+
+def _save_concurrently(path, match_id, barrier):
+    history = MatchHistory(path)
+    history.load()
+    history.record(MatchResult(match_id=match_id, winner="lord"))
+    barrier.wait(timeout=10)
+    history.save()
+
+
+@pytest.mark.parametrize(
+    ("match_ids", "expected_ids"),
+    [
+        (("left", "right"), {"left", "right"}),
+        (("same", "same"), {"same"}),
+        (("", ""), {"match_000001", "match_000002"}),
+    ],
+)
+def test_parallel_writes_merge_against_current_history(tmp_path_file, match_ids, expected_ids):
+    context = multiprocessing.get_context("spawn")
+    barrier = context.Barrier(2)
+    processes = [
+        context.Process(target=_save_concurrently, args=(tmp_path_file, match_id, barrier))
+        for match_id in match_ids
+    ]
+    try:
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(timeout=15)
+            assert process.exitcode == 0
+    finally:
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+                process.join()
+    history = MatchHistory(tmp_path_file)
+    history.load()
+    assert len(history.records) == len(expected_ids)
+    assert {report.match_id for report in history.records} == expected_ids
+
+
+def test_bad_history_created_after_load_is_preserved(tmp_path_file):
+    history = MatchHistory(tmp_path_file)
+    history.load()
+    history.record(MatchResult(match_id="new"))
+    invalid_data = b'{"matches":{"bad": 1}}'
+    tmp_path_file.write_bytes(invalid_data)
+
+    with pytest.raises(OSError, match="Unreadable match history"):
+        history.save()
+    assert tmp_path_file.read_bytes() == invalid_data
+
+
+def test_report_uses_settled_damage_and_actual_attributed_kill(tmp_path, monkeypatch):
+    from game.card import CardName
+    from game.engine import GameEngine
+    from game.match_history import record_completed_match
+    from game.player import Identity
+
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    engine = GameEngine()
+    engine.setup_headless_game(4, seed=42)
+    lord = next(player for player in engine.players if player.identity == Identity.LORD)
+    rebel = next(player for player in engine.players if player.identity == Identity.REBEL)
+    other = next(player for player in engine.players if player not in (lord, rebel))
+    armor = next(card for card in engine.deck._all_cards if card.name == CardName.BAIYINSHIZI)
+    lord.equipment.armor = armor
+    lord.hp = 1
+    for player in engine.players:
+        player.hand.clear()
+    engine.current_player_index = other.id
+    engine.start_match_timing(12.0)
+    engine.deal_damage(rebel, lord, 3)
+
+    report, saved = record_completed_match(engine, practice=False)
+    assert saved
+    assert report.duration_seconds >= 12
+    damage = next(event for event in report.events if event["kind"] == "damage")
+    death = next(event for event in report.events if event["kind"] == "death")
+    assert (damage["source_id"], damage["target_id"], damage["damage"]) == (rebel.id, lord.id, 1)
+    assert (death["source_id"], death["target_id"]) == (rebel.id, lord.id)
+    assert report.players[rebel.id].damage_dealt == report.players[lord.id].damage_taken == 1
+    assert report.players[rebel.id].kills == 1
+    assert report.players[other.id].kills == 0
+    assert MatchHistory().latest() == report
 
 
 @pytest.fixture

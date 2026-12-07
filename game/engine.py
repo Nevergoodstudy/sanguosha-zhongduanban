@@ -24,6 +24,7 @@ import logging
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from ui.protocol import GameUI
 
     from .actions import ActionExecutor, GameAction
+    from .match_history import MatchEvent
     from .skill import SkillSystem
 
 
@@ -54,18 +56,16 @@ _LOG_CATEGORY_MAP: dict[str, EventType] = {
     "turn_end": EventType.TURN_END,
     "draw_cards": EventType.CARD_DRAWN,
     "play": EventType.CARD_USED,
+    "use_card": EventType.CARD_USED,
     "discard": EventType.CARD_DISCARDED,
     "judge": EventType.JUDGE_START,
     "effect": EventType.CARD_EFFECT,
-    "damage": EventType.DAMAGE_INFLICTED,
     "dying": EventType.DYING,
-    "death": EventType.DEATH,
     "save": EventType.HP_RECOVERED,
     "heal": EventType.HP_RECOVERED,
     "skill": EventType.SKILL_TRIGGERED,
     "equipment": EventType.EQUIPMENT_EQUIPPED,
     "equip": EventType.EQUIPMENT_EQUIPPED,
-    "chain": EventType.DAMAGE_INFLICTED,
     "reward": EventType.STATE_CHANGED,
     "penalty": EventType.STATE_CHANGED,
 }
@@ -138,13 +138,16 @@ class GameEngine:
         self.round_count: int = 0
         self.match_id = uuid4().hex
         self.winner_identity: Identity | None = None
+        self._match_started_at: float | None = None
+        self._match_elapsed_seconds = 0.0
+        self.match_metrics_complete = True
 
         # 事件日志（保留兼容）
         self.event_log: list[GameLogEntry] = []
         self.action_log: list[dict] = []
         self._action_executor: ActionExecutor | None = None
         self._playable_mask: list[bool] = []
-        self.match_events: list[dict[str, int | str]] = []
+        self.match_events: list[MatchEvent] = []
         self.max_log_size: int = 100
 
         # UI和AI回调
@@ -206,14 +209,38 @@ class GameEngine:
 
     def _record_public_event(self, event: GameEvent) -> None:
         if self.round_count and (message := event.data.get("message")):
-            self.match_events.append(
-                {
-                    "turn": self.round_count,
-                    "phase": self.phase.value,
-                    "kind": event.data.get("log_type", "log"),
-                    "message": message,
-                }
-            )
+            kind = event.data.get("log_type", "log")
+            entry: MatchEvent = {
+                "turn": self.round_count,
+                "phase": self.phase.value,
+                "kind": kind,
+                "message": message,
+            }
+            if kind in ("damage", "death"):
+                if (source := event.data.get("source")) is not None:
+                    entry["source_id"] = source.id
+                if (target := event.data.get("target")) is not None:
+                    entry["target_id"] = target.id
+                if kind == "damage" and "damage" in event.data:
+                    entry["damage"] = event.data["damage"]
+            self.match_events.append(entry)
+
+    @property
+    def match_duration_seconds(self) -> float:
+        """Return elapsed play time across checkpoint sessions."""
+        if self._match_started_at is None:
+            return self._match_elapsed_seconds
+        return self._match_elapsed_seconds + (monotonic() - self._match_started_at)
+
+    def start_match_timing(self, elapsed_seconds: float = 0.0, *, metrics_complete: bool = True) -> None:
+        """Start or resume the match timer."""
+        self._match_elapsed_seconds = elapsed_seconds
+        self._match_started_at = monotonic()
+        self.match_metrics_complete = metrics_complete
+
+    def _finish_match_timing(self) -> None:
+        self._match_elapsed_seconds = self.match_duration_seconds
+        self._match_started_at = None
 
     def set_skill_system(self, skill_system: SkillSystem) -> None:
         """设置技能系统并注册被动技能事件处理器"""
@@ -401,6 +428,9 @@ class GameEngine:
                 EventType.LOG_MESSAGE,
                 message=message,
                 log_type=event_type,
+                source=source,
+                target=target,
+                **extra_data,
             )
 
     def setup_game(
@@ -522,7 +552,7 @@ class GameEngine:
                 from i18n import t as _t
 
                 self.log_event(
-                    "hero_chosen", _t("game.hero_chosen", player=player.name, hero=hero.name)
+                    "hero_chosen", _t("game.hero_chosen", player=player.name, hero=hero.display_name)
                 )
 
     def auto_choose_heroes_for_ai(self) -> dict[int, str]:
@@ -571,6 +601,7 @@ class GameEngine:
         # 从主公开始行动（主公不一定是 player[0]）
         self.current_player_index = self.lord_player_index
         self.round_count = 1
+        self.start_match_timing()
 
         self.log_event("game_start", _t("game.start"))
 
@@ -833,10 +864,9 @@ class GameEngine:
 
         # 获取 AI bot 进行更智能的判断
         if responder.id in self.ai_bots:
-            bot = self.ai_bots[responder.id]
             # 判断敌友关系（使用共享工具函数）
-            is_source_enemy = is_enemy(responder, source)
-            is_target_friendly = target and not is_enemy(responder, target)
+            is_source_enemy = is_enemy(responder, source, engine=self)
+            is_target_friendly = target and not is_enemy(responder, target, engine=self)
             is_target_self = target == responder
 
             # 有害锦囊列表
@@ -945,6 +975,9 @@ class GameEngine:
                 new_hp=target.hp,
                 max_hp=target.max_hp,
             ),
+            source=source,
+            target=target,
+            damage=damage,
         )
 
         # M1-T04: 发布 DAMAGE_INFLICTED 语义事件（被动技能通过 EventBus 监听触发）
@@ -955,6 +988,9 @@ class GameEngine:
             damage=damage,
             damage_type=damage_type,
         )
+        if source is not None and source is not target:
+            for bot in self.ai_bots.values():
+                bot.record_behavior(source, "attack", target)
 
         # 铁索连环传导
         if damage_type in ["fire", "thunder"] and target.is_chained and not _chain_propagating:
@@ -970,15 +1006,16 @@ class GameEngine:
 
         # 检查濒死
         if target.is_dying:
-            self._handle_dying(target)
+            self._handle_dying(target, source)
 
-    def _handle_dying(self, player: Player) -> None:
+    def _handle_dying(self, player: Player, source: Player | None = None) -> None:
         """处理濒死状态
 
         当玩家体力 <= 0 时触发，向所有玩家请求桃救援
 
         Args:
             player: 濒死的玩家
+            source: 造成此次伤害的角色，失去体力时为空
         """
         if not player:
             logger.error("_handle_dying called with None player")
@@ -986,8 +1023,11 @@ class GameEngine:
 
         from i18n import t as _t
 
-        hero_name = player.hero.name if player.hero else "???"
-        self.log_event("dying", _t("game.dying", player=player.name, hero=hero_name, hp=player.hp))
+        hero_name = player.hero.display_name if player.hero else "???"
+        self.log_event(
+            "dying", _t("game.dying", player=player.name, hero=hero_name, hp=player.hp),
+            source=source, target=player,
+        )
 
         # 请求所有玩家使用桃救援
         saved = False
@@ -1005,7 +1045,12 @@ class GameEngine:
                 card = self.request_handler.request_tao(savior, player)
                 if card and self.respond_with_card(savior, card, "tao"):
                     player.heal(1)
-                    self.log_event("save", _t("game.save", savior=savior.name, player=player.name))
+                    self.log_event(
+                        "save", _t("game.save", savior=savior.name, player=player.name),
+                        source=savior, target=player,
+                    )
+                    for bot in self.ai_bots.values():
+                        bot.record_behavior(savior, "save", player)
 
                     # 救援技能（孙权）
                     if player.has_skill(SkillId.JIUYUAN) and player.identity == Identity.LORD:
@@ -1020,38 +1065,31 @@ class GameEngine:
                 break
 
         if not saved and player.hp <= 0:
-            self._handle_death(player)
+            self._handle_death(player, source)
 
     def _ai_should_save(self, savior: Player, dying: Player) -> bool:
         """AI决定是否救援"""
-        # 简单逻辑：同阵营救援
-        if savior.identity == dying.identity:
+        if savior is dying:
             return True
-        if savior.identity == Identity.LOYALIST and dying.identity == Identity.LORD:
-            return True
-        if dying.identity == Identity.LORD:
-            # 内奸在最后阶段可能不救主公
-            if savior.identity == Identity.SPY:
-                alive_count = len(self.get_alive_players())
-                if alive_count <= 2:
-                    return False
-            return True
-        return False
+        from ai.strategy import is_enemy
 
-    def _handle_death(self, player: Player) -> None:
+        return not is_enemy(savior, dying, engine=self)
+
+    def _handle_death(self, player: Player, source: Player | None = None) -> None:
         """处理死亡"""
         player.die()
         from i18n import t as _t
 
         self.log_event(
-            "death", _t("game.death", player=player.name, identity=player.identity.chinese_name)
+            "death", _t("game.death", player=player.name, identity=player.identity.chinese_name),
+            source=source, target=player,
         )
 
         # M1-T04: 发布 DEATH 语义事件
         self.event_bus.emit(
             EventType.DEATH,
             target=player,
-            source=self.current_player,
+            source=source,
         )
 
         # 弃置所有牌
@@ -1061,8 +1099,8 @@ class GameEngine:
         self.deck.discard(all_cards)
 
         # 检查奖惩
-        if self.current_player.is_alive:
-            killer = self.current_player
+        if source is not None and source is not player and source.is_alive:
+            killer = source
 
             # 杀死反贼，摸三张牌
             if player.identity == Identity.REBEL:
@@ -1099,6 +1137,7 @@ class GameEngine:
             if len(alive_players) == spy_count and spy_count > 0:
                 self.winner_identity = Identity.SPY
                 self.state = GameState.FINISHED
+                self._finish_match_timing()
                 from i18n import t as _t
 
                 self.log_event("game_over", _t("game.over_spy_wins"))
@@ -1108,6 +1147,7 @@ class GameEngine:
 
                 self.winner_identity = Identity.REBEL
                 self.state = GameState.FINISHED
+                self._finish_match_timing()
                 self.log_event("game_over", _t("game.over_rebel_wins"))
                 return True
 
@@ -1118,6 +1158,7 @@ class GameEngine:
         if not rebel_alive and not spy_alive:
             self.winner_identity = Identity.LORD
             self.state = GameState.FINISHED
+            self._finish_match_timing()
             from i18n import t as _t
 
             self.log_event("game_over", _t("game.over_lord_wins"))
@@ -1224,6 +1265,7 @@ class GameEngine:
         self.state = GameState.IN_PROGRESS
         self.current_player_index = 0
         self.round_count = 1
+        self.start_match_timing()
 
     def _assign_identities_for_count(self, player_count: int) -> None:
         """为指定人数分配身份配置"""

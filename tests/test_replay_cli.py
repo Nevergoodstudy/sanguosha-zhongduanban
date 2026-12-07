@@ -1,6 +1,11 @@
 """Tests for replay CLI integration (E-2)."""
 
+import gzip
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -117,6 +122,96 @@ class TestEnhancedReplayCLI:
 
 
 class TestMainReplayArg:
+    @pytest.mark.parametrize(
+        ("data", "compressed", "message"),
+        [
+            ([], False, "Expected a match report"),
+            ({"format": "sanguosha-match", "events": [{}]}, False, "events.0.turn"),
+            ({"format": "sanguosha-match", "events": [], "version": "2.0"}, False, "version"),
+            ({"schema_version": "2", "action_log": []}, False, "Invalid save schema version"),
+            ({"save_version": "1.0", "players": [1]}, False, "players must be a list of objects"),
+            ({"action_log": [None]}, False, "action_log must be a list of objects"),
+            ({"events": [{"action": "draw"}]}, True, "events.0.result"),
+            ({"metadata": [], "events": []}, True, "metadata"),
+        ],
+    )
+    def test_rejects_invalid_structure(self, tmp_path, data, compressed, message):
+        report = tmp_path / "invalid"
+        content = json.dumps(data).encode()
+        report.write_bytes(gzip.compress(content) if compressed else content)
+        result = self._run_replay(report)
+        assert result.returncode == 1
+        assert report.name in result.stderr
+        assert message in result.stderr
+        assert "Traceback" not in result.stderr
+
+    @pytest.mark.parametrize(
+        ("data", "compressed", "event"),
+        [
+            (
+                {"format": "sanguosha-match", "version": "1.0",
+                 "events": [{"turn": 1, "phase": "play", "message": "Strike lands"}]},
+                False,
+                "Strike lands",
+            ),
+            (
+                {"save_version": "1.0", "players": [{"id": 1}], "action_log": [
+                    {"action_type": "PLAY_CARD", "player_id": 1}
+                ]},
+                False,
+                "PLAY_CARD by Player 1",
+            ),
+            ({"events": [{"action": "strike", "result": "hit"}]}, True, "strike hit"),
+        ],
+    )
+    def test_replays_valid_report_legacy_save_and_compressed_file(
+        self, tmp_path, data, compressed, event
+    ):
+        report = tmp_path / "valid"
+        content = json.dumps(data).encode()
+        report.write_bytes(gzip.compress(content) if compressed else content)
+        result = self._run_replay(report)
+        assert result.returncode == 0
+        assert event in result.stdout
+
+    @staticmethod
+    def _run_replay(report):
+        entry_point = Path(__file__).resolve().parents[1] / "main.py"
+        return subprocess.run(
+            [sys.executable, str(entry_point), "--lang", "en_US", "--replay", str(report), "--step"],
+            cwd=report.parent,
+            env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+            input="\n",
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+    @pytest.mark.parametrize(
+        ("filename", "content"),
+        [
+            ("truncated-report.json", b'{"format":"sanguosha-match","events":['),
+            ("truncated-replay.gz", b"\x1f\x8b"),
+        ],
+    )
+    def test_truncated_replay_returns_a_readable_error(self, tmp_path, filename, content):
+        report = tmp_path / filename
+        report.write_bytes(content)
+        entry_point = Path(__file__).resolve().parents[1] / "main.py"
+
+        result = subprocess.run(
+            [sys.executable, str(entry_point), "--lang", "en_US", "--replay", str(report)],
+            cwd=tmp_path,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        assert result.returncode == 1
+        assert "Error:" in result.stderr
+        assert report.name in result.stderr
+        assert "Traceback" not in result.stderr
+
     def test_argparse_accepts_replay(self):
         """Verify --replay is accepted by argparse."""
         import argparse
@@ -128,3 +223,44 @@ class TestMainReplayArg:
         args = parser.parse_args(["--replay", "test.json", "--step"])
         assert args.replay == "test.json"
         assert args.step is True
+
+
+def test_tui_requires_an_interactive_terminal(tmp_path, monkeypatch):
+    monkeypatch.setenv("SANGUOSHA_LOG_FILE", str(tmp_path / "game.log"))
+    entry_point = Path(__file__).resolve().parents[1] / "main.py"
+    result = subprocess.run(
+        [sys.executable, str(entry_point), "--lang", "en_US"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=4,
+    )
+    assert result.returncode == 2
+    assert "requires an interactive terminal" in result.stderr
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_latest_report_distinguishes_empty_and_unreadable_history(tmp_path, monkeypatch, corrupt):
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("SANGUOSHA_LOG_FILE", str(tmp_path / "game.log"))
+    history = tmp_path / "match_history.json"
+    if corrupt:
+        history.write_text("{", encoding="utf-8")
+    entry_point = Path(__file__).resolve().parents[1] / "main.py"
+    result = subprocess.run(
+        [sys.executable, str(entry_point), "--lang", "en_US", "--latest-report"],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=5,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    if corrupt:
+        assert "Could not read match history" in result.stderr
+        assert str(history) in result.stderr
+        assert history.read_text(encoding="utf-8") == "{"
+        return
+    assert "No completed matches yet" in result.stderr

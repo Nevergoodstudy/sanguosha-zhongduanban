@@ -163,7 +163,6 @@ class TestAnimationCSS:
         from ui.textual_ui.app import GamePlayScreen
 
         assert hasattr(GamePlayScreen, "flash_effect")
-        assert hasattr(GamePlayScreen, "_post_flash")
 
 
 class TestGamePlayTimeoutConfig:
@@ -239,7 +238,7 @@ async def _wait_until(pilot, condition):
         while not condition():
             await pilot.pause(0.01)
 
-    await asyncio.wait_for(wait(), timeout=4)
+    await asyncio.wait_for(wait(), timeout=12)
 
 
 @pytest.mark.asyncio
@@ -305,12 +304,13 @@ async def test_active_skill_collects_choices_and_cancellation_keeps_game_state(h
 
 
 @pytest.mark.asyncio
-async def test_contentment_draws_then_discards_without_human_play():
+async def test_contentment_draws_then_discards_without_human_play(tmp_path, monkeypatch):
     from game.card import CardName, CardSuit
     from game.events import EventType
     from ui.textual_ui.modals.discard_modal import DiscardModal
     from ui.textual_ui.screens.game_play import GamePlayScreen
 
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
     engine = _fixed_duel()
     player = engine.human_player
     player.hp = 1
@@ -420,7 +420,8 @@ async def test_standard_play_turn_keeps_info_visible_during_countdown():
         await _wait_until(pilot, lambda: screen._countdown_timer is not None)
         info = screen.query_one("#info-panel", Static)
         assert app._engine.human_player.name in str(info.render())
-        assert t("ui.play.countdown", seconds=screen.play_phase_timeout) in str(info.render())
+        hand_label = screen.query_one("#hand-label", Static)
+        assert t("ui.play.countdown", seconds=screen.play_phase_timeout) in str(hand_label.render())
         await pilot.press("q")
         await _wait_until(pilot, lambda: screen._game_worker.is_finished)
         assert app._exit

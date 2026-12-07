@@ -14,11 +14,11 @@
 
 | 平台 | 文件 | 启动方式 |
 | --- | --- | --- |
-| Apple Silicon Mac | `sanguosha-macos-arm64` | `chmod +x sanguosha-macos-arm64`，然后运行 `./sanguosha-macos-arm64` |
-| Windows x64 | `sanguosha-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-windows-amd64.exe` |
-| Linux x64 | `sanguosha-linux-amd64` | `chmod +x sanguosha-linux-amd64`，然后运行 `./sanguosha-linux-amd64` |
+| Apple Silicon Mac | `sanguosha-4.1.0-macos-arm64` | `chmod +x sanguosha-4.1.0-macos-arm64`，然后运行 `./sanguosha-4.1.0-macos-arm64` |
+| Windows x64 | `sanguosha-4.1.0-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-4.1.0-windows-amd64.exe` |
+| Linux x64 | `sanguosha-4.1.0-linux-amd64` | `chmod +x sanguosha-4.1.0-linux-amd64`，然后运行 `./sanguosha-4.1.0-linux-amd64` |
 
-发布包已在 Apple Silicon 实机和 GitHub Windows runner 上完成键盘练习。局域网联机以预览功能提供。[验证范围](docs/research/phase-1-3-candidate.md)
+可用 `--version` 查看程序版本。局域网联机以预览功能提供。[4.1.0 发行说明及验证范围](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/v4.1.0)
 
 ### 从源码运行
 
@@ -45,13 +45,14 @@ sanguosha
 | `Esc` | 取消目标选择或拒绝常用响应 |
 | `E` | 结束出牌 |
 | `H` | 查看规则 |
+| `S` | 依次查看其他席位 |
 | `Q`、`Ctrl+Q` | 退出对局 |
 
 熟悉操作后选 **开始新游戏**，设置玩家数、AI 难度和身份偏好。标准身份局支持延时锦囊判定、装备与攻击距离、连锁「无懈可击」和濒死救援。规则和示例指令见[新手指南](docs/playing.md)。
 
 ## 战报与局域网内测
 
-**战报**。结算后可从主菜单查看最近一局。命令行可导出和重读战报，导出文件含对局 ID 和按顺序记录的动作。
+**战报**。结算后可从主菜单的「历史战报」选择已保存的对局。命令行可导出和重读最近一局的战报。
 
 ```sh
 sanguosha --latest-report > report.json
@@ -67,7 +68,7 @@ sanguosha --replay report.json
 
 **联机内测**。使用终端命令建房、加入、准备、选将和出牌。双客户端已在同一台 Mac 上验证出牌响应、断线恢复和结算。[局域网启动与客户端命令](docs/playing.md#局域网内测)
 
-**练习续局**。启动练习时可以指定存档文件。恢复后从该回合起点继续。[保存和恢复命令](docs/playing.md#保存与恢复练习局)
+**本地续局**。身份局在回合开始前自动保存。主菜单的「继续身份局」恢复最近一局。练习局可通过启动参数指定存档。[保存和恢复命令](docs/playing.md#保存与恢复本地对局)
 
 ## 📖 游戏规则
 
@@ -102,6 +103,8 @@ sanguosha --replay report.json
 - **防具**：八卦阵、仁王盾、藤甲🌿、白银狮子
 - **坐骑**：赤兔(-1)、大宛(-1)、紫骍(-1)、的卢(+1)、爪黄飞电(+1)、绝影(+1)
 
+丈八蛇矛、贯石斧、麒麟弓、方天画戟和寒冰剑目前提供攻击距离。[装备实现清单](docs/CARD_COVERAGE.md#装备牌-equipment-cards)
+
 ## 👥 武将列表（20+）
 
 **蜀**：刘备(仁德/激将)、关羽(武圣)、张飞(咆哮)、诸葛亮(观星/空城)、马超(马术/铁骑)、黄月英(集智/奇才)、魏延(狂骨)
@@ -126,17 +129,20 @@ python -m pip install ".[dev]"
 python -m pytest tests/ --randomly-seed=42
 ```
 
-在目标平台使用 Python 3.12 构建。下面的示例适用于 Apple Silicon，最后一条命令检查架构、签名、标准身份局启动和完整练习局。
+在目标平台使用 Python 3.14.10 构建。下面的示例适用于 Apple Silicon，最后一条命令检查架构、签名、标准身份局启动和完整练习局。
 
 ```sh
-python -m pip install ".[build]"
-python build.py --name sanguosha-4.0.0-macos-arm64
-python tools/macos_smoke.py dist/sanguosha-4.0.0-macos-arm64
+python -m pip install -r requirements-release.txt
+python -m pip install --no-deps --no-build-isolation ".[build]"
+python build.py --name sanguosha-4.1.0-macos-arm64
+python tools/macos_smoke.py dist/sanguosha-4.1.0-macos-arm64
 ```
 
 构建脚本保留已有同名成品。用 `--output-dir` 指定新目录或用 `--name` 更换名称。为 Python 发行包安装 `build` 后运行 `pyproject-build`。
 
-发布包沿用提交 `32b9026` 的已验收成品，该提交在本机通过 1,577 项测试。合并后的主分支通过六组 Python 测试、MyPy、安全扫描以及三个平台的打包与 LAN 冒烟。[主分支 CI](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46221732226) · [Windows 成品练习](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220718313)
+发布工作流按固定依赖版本构建，为每个附件记录提交、环境、依赖版本和 SHA-256，并生成三平台共用的 `SHA256SUMS.txt`。运行 `python -m tools.profiling` 可记录固定种子八人局的耗时和 Python 分配峰值。macOS 和 LAN 冒烟分别输出启动至主菜单、回环建房与加入的耗时。
+
+查阅对应版本的发行页面可获取文件清单和验证范围。[主分支 CI](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/workflows/ci.yml?query=branch%3Amain) · [4.0.0 历史验收记录](docs/research/phase-1-3-candidate.md)
 
 欢迎通过 Issue 提交反馈。涉及对局行为时，可以附上系统版本、复现步骤和相关战报。[贡献指南](CONTRIBUTING.md) · [提交 Issue](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/issues/new)
 

@@ -1,5 +1,5 @@
 # 多平台构建 + 自动 Release 工作流
-# 发布候选分支只构建产物，v* 标签再创建 GitHub Release。
+# 发布候选分支只构建产物，v* 标签创建待核对的 GitHub Release 草稿。
 # 构建: Windows (.exe) + macOS (binary) + Linux (binary)
 # 发布: 自动创建 GitHub Release 并上传三平台产物
 
@@ -40,14 +40,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Setup Python 3.12
+      - name: Setup Python 3.14
         uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.14.10'
           cache: 'pip'
+          cache-dependency-path: requirements-release.txt
 
       - name: Install dependencies
-        run: python -m pip install '.[build]'
+        run: |
+          python -m pip install -r requirements-release.txt
+          python -m pip install --no-deps --no-build-isolation '.[build]'
+          python -m pip check
 
       - name: Build with PyInstaller
         id: package
@@ -74,6 +78,7 @@ jobs:
           import json
           import os
           import subprocess
+          from importlib.metadata import version
           from pathlib import Path
           from tempfile import TemporaryDirectory
 
@@ -82,13 +87,17 @@ jobs:
               workdir = Path(directory)
               env = {
                   **os.environ,
+                  "PYTHONIOENCODING": "utf-8",
                   "SANGUOSHA_DATA_HOME": directory,
                   "SANGUOSHA_LOG_FILE": str(workdir / "game.log"),
               }
               subprocess.run([binary, "--help"], cwd=workdir, env=env, check=True)
+              reported = subprocess.check_output([binary, "--version"], cwd=workdir, env=env, text=True)
+              assert reported.strip().split()[-1] == version("sanguosha"), reported
               replay = workdir / "replay.json"
               replay.write_text(json.dumps({
                   "format": "sanguosha-match",
+                  "version": "1.0",
                   "events": [{"turn": 1, "phase": "play", "message": "中文战报验证"}],
               }), encoding="utf-8")
               result = subprocess.run(
@@ -101,6 +110,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             python tools/macos_smoke.py "dist/$ARTIFACT"
           fi
+          python tools/lan_cli_smoke.py "dist/$ARTIFACT"
 
       - name: Record checksum and source revision
         shell: bash
@@ -128,11 +138,19 @@ jobs:
               f"python={platform.python_version()}",
               f"pyinstaller={version('pyinstaller')}",
               f"architecture={platform.machine()}",
+              f"os={platform.platform()}",
+              f"sha256={digest}",
           ]
+          installed = subprocess.check_output(
+              ["python", "-m", "pip", "list", "--format=freeze"],
+              text=True,
+              encoding="utf-8",
+          )
           binary.with_name(binary.name + ".build.txt").write_text(
-              "\n".join(build_info) + "\n", encoding="ascii", newline="\n",
+              "\n".join(build_info) + "\n\n" + installed, encoding="utf-8", newline="\n",
           )
           PY
+          python tools/release_notices.py "dist/$ARTIFACT.notices.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -142,6 +160,7 @@ jobs:
             dist/${{ steps.package.outputs.artifact }}
             dist/${{ steps.package.outputs.artifact }}.sha256
             dist/${{ steps.package.outputs.artifact }}.build.txt
+            dist/${{ steps.package.outputs.artifact }}.notices.zip
           if-no-files-found: error
 
   release:
@@ -157,16 +176,43 @@ jobs:
         with:
           path: release-assets/
 
-      - name: List release assets
+      - name: Verify release assets and assemble SHA256SUMS.txt
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
         run: |
-          echo "=== Release assets ==="
-          find release-assets/ -type f
-          echo "===================="
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          root = Path("release-assets")
+          base = f"sanguosha-{os.environ['RELEASE_VERSION'].removeprefix('v')}"
+          names = [f"{base}-{platform}" for platform in (
+              "macos-arm64", "windows-amd64.exe", "linux-amd64"
+          )]
+          checksums = []
+          for name in names:
+              folder = root / name
+              with (folder / name).open("rb") as artifact:
+                  digest = hashlib.file_digest(artifact, "sha256").hexdigest()
+              line = f"{digest}  {name}\n"
+              assert (folder / f"{name}.sha256").read_text(encoding="ascii") == line
+              info = (folder / f"{name}.build.txt").read_text(encoding="utf-8")
+              assert f"commit={os.environ['GITHUB_SHA']}\n" in info
+              assert f"sha256={digest}\n" in info
+              with ZipFile(folder / f"{name}.notices.zip") as notices:
+                  assert "dependencies.txt" in notices.namelist()
+                  assert notices.testzip() is None
+              checksums.append(line)
+          (root / "SHA256SUMS.txt").write_text("".join(checksums), encoding="ascii")
+          PY
 
       - name: Create Release & Upload Assets
         uses: softprops/action-gh-release@v2
         with:
           name: 三国杀终端版 ${{ github.ref_name }}
+          draft: true
           body: |
             ## 三国杀终端版 ${{ github.ref_name }}
 
@@ -180,10 +226,10 @@ jobs:
             ### 🚀 使用方法
             - **Windows**：在 Windows Terminal 的 PowerShell 标签页运行下载的 `.exe`。使用 `Get-FileHash -Algorithm SHA256` 核对同名 `.sha256` 文件。
             - **Linux/macOS**：在终端用 `chmod +x 文件名` 添加执行权限，再执行 `./文件名`。
-            - 各平台的 `.build.txt` 记录源码提交、版本和构建环境。
+            - 各平台的 `.build.txt` 记录源码提交、版本和构建环境，`.notices.zip` 收录构建环境的第三方许可资料。
 
             ### ⚙️ 构建信息
-            - Python 3.12 + PyInstaller 6.22.3
+            - Python 3.14 + PyInstaller 6.22.3
             - Textual TUI 跨平台终端界面
           files: |
             release-assets/**/*

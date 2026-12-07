@@ -10,15 +10,17 @@ from typing import TYPE_CHECKING
 
 from textual.widgets import Static
 
+from i18n import card_name, t
+
 if TYPE_CHECKING:
     pass
 
 
 SLOT_LABELS = {
-    "weapon": ("⚔", "武器"),
-    "armor": ("🛡", "防具"),
-    "attack_horse": ("🐎", "-1马"),
-    "defense_horse": ("🐎", "+1马"),
+    "weapon": ("⚔", "ui.equip.weapon"),
+    "armor": ("🛡", "ui.equip.armor"),
+    "attack_horse": ("🐎", "ui.equip.attack_horse"),
+    "defense_horse": ("🐎", "ui.equip.defense_horse"),
 }
 
 SUIT_SYMBOLS = {"spade": "♠", "heart": "♥", "club": "♣", "diamond": "♦"}
@@ -52,13 +54,13 @@ class EquipmentSlots(Static):
             return (
                 f"[bold]{icon}[/bold]"
                 f"[{suit_color}]{suit_icon}{number}[/{suit_color}]"
-                f"[bold]{card.name}[/bold]"
+                f"[bold]{card_name(card.name)}[/bold]"
             )
-        return f"[dim]{icon}{label}:空[/dim]"
+        return f"{t(label)} {t('ui.equip.empty')}"
 
     def render(self) -> str:
         if not self._player or not hasattr(self._player, "equipment"):
-            return "[dim]⚔空  🛡空  🐎-空  🐎+空[/dim]"
+            return "  │  ".join(self._render_slot(slot, None) for slot in SLOT_LABELS)
 
         eq = self._player.equipment
         slots = [

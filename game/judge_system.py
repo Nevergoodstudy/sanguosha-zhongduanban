@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from i18n import card_name
 from i18n import t as _t
 
 from .card import CardName, CardSuit
@@ -44,11 +45,11 @@ class JudgeSystem:
 
         while player.judge_area:
             card = player.judge_area.pop(0)
-            ctx.log_event("judge", _t("judge.begin", name=player.name, card=card.name))
+            ctx.log_event("judge", _t("judge.begin", name=player.name, card=card_name(card.name)))
 
             # 无懈可击拦截 (延时锦囊, source=判定者)
             if ctx._request_wuxie(card, player, player, is_delay=True):
-                ctx.log_event("effect", _t("resolver.nullified", card=card.name))
+                ctx.log_event("effect", _t("resolver.nullified", card=card_name(card.name)))
                 ctx.deck.discard([card])
                 continue
 

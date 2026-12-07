@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock
 
+from ai.hard_strategy import HardStrategy
 from ai.strategy import (
     card_priority,
     count_useless_cards,
@@ -11,6 +12,7 @@ from ai.strategy import (
     smart_discard,
 )
 from game.card import Card, CardName, CardSubtype, CardSuit, CardType
+from game.engine import GameEngine
 from game.player import Identity
 
 
@@ -51,7 +53,7 @@ class TestIsEnemy:
 
     def test_lord_sees_loyalist_as_friend(self):
         lord = _mock_player(identity=Identity.LORD)
-        loyalist = _mock_player(identity=Identity.LOYALIST)
+        loyalist = _mock_player(identity=Identity.LOYALIST, alive=False)
         assert is_enemy(lord, loyalist) is False
 
     def test_rebel_sees_lord_as_enemy(self):
@@ -61,7 +63,7 @@ class TestIsEnemy:
 
     def test_rebel_sees_rebel_as_friend(self):
         r1 = _mock_player(identity=Identity.REBEL)
-        r2 = _mock_player(identity=Identity.REBEL)
+        r2 = _mock_player(identity=Identity.REBEL, alive=False)
         assert is_enemy(r1, r2) is False
 
     def test_spy_sees_rebel_as_enemy_early(self):
@@ -91,6 +93,26 @@ class TestIsEnemy:
         engine = MagicMock()
         engine.get_alive_players.return_value = [spy, lord, MagicMock(), MagicMock()]
         assert is_enemy(spy, lord, engine=engine) is False
+
+    def test_hard_ai_decisions_ignore_unrevealed_roles_and_hand_contents(self):
+        engine = GameEngine()
+        engine.setup_headless_game(4, "hard", seed=42)
+        lord = engine.lord_player
+        assert lord is not None
+        first, second, *_ = engine.get_other_players(lord)
+        first.hand = [_make_card(CardName.SHAN, subtype=CardSubtype.DODGE)]
+        second.hand = [_make_card(CardName.TAO, subtype=CardSubtype.HEAL)]
+        strategy = HardStrategy(lord)
+
+        first_target = strategy.choose_best_target(lord, [first, second], engine)
+        first_evaluation = strategy.evaluate_game_state(engine)
+        first_friends = get_friends(lord, engine)
+        first.identity, second.identity = second.identity, first.identity
+        first.hand, second.hand = second.hand, first.hand
+
+        assert strategy.choose_best_target(lord, [first, second], engine) is first_target
+        assert strategy.evaluate_game_state(engine) == first_evaluation
+        assert get_friends(lord, engine) == first_friends
 
 
 # ==================== card_priority ====================
@@ -136,7 +158,7 @@ class TestSmartDiscard:
 class TestGetFriends:
     def test_lord_friends_include_loyalist(self):
         lord = _mock_player(identity=Identity.LORD)
-        loyalist = _mock_player(identity=Identity.LOYALIST)
+        loyalist = _mock_player(identity=Identity.LOYALIST, alive=False)
         rebel = _mock_player(identity=Identity.REBEL)
         engine = MagicMock()
         engine.get_other_players.return_value = [loyalist, rebel]

@@ -1,6 +1,6 @@
 # 终端版架构换新与验收
 
-项目只维护 Textual 终端版。候选构建覆盖 macOS arm64、Windows x64 和 Linux x64。沿用阶段 0 的发布基线，由草稿 PR #2 汇总变更。2026 年 11 月 26 日的路线图为历史调研资料。[新手指南](../playing.md) · [草稿 PR #2](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/pull/2) · [终端候选构建](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/workflows/ci.yml?query=branch%3Aarchitecture%2Fphase-1)
+项目维护 Textual 终端版。这里保留 2026 年 11 月的候选验收记录。PR #2 已合并，验证过的三个附件已随 11 月 29 日的 4.0.0 正式版发布。[新手指南](../playing.md) · [已合并 PR #2](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/pull/2) · [正式发布](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/terminal-2026.11.29)
 
 ## 阶段 1 · 规则与续局
 
@@ -38,4 +38,4 @@
 
 - `pyproject.toml` 声明 MIT，GitHub 仓库当前缺少独立的项目许可文件。新增许可文件需要确认著作权人、年份以及代码与随包游戏数据、文本的授权范围。[GitHub 仓库许可说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 - 已从三平台可执行文件核实 Pydantic、Textual 和 websockets 的许可文本随包存在。归档中还包含 Rich、Pydantic Core、Pygments、Markdown 解析库和 Python 运行时等。正式发布前应按各平台实际打包的版本附齐适用的许可文本及声明。Windows 成品另外包含 Visual C++ 运行库和 UCRT 文件，需要核对相应再分发条款。[PyInstaller 许可说明](https://www.pyinstaller.org/en/stable/license.html) · [微软运行库再分发说明](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170)
-- 候选构建使用 PyInstaller 6.22.3。Mac 与 Windows 使用 Python 3.12.10，Linux 使用 Python 3.12.16。正式发布工作流会重新打包，依赖版本可能变化。实体机验收应记录实际成品的 SHA-256，发布时复用同一成品，或对重建产物重新验收。[候选构建日志](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46217220981)
+- 候选构建使用 PyInstaller 6.22.3。Mac 与 Windows 使用 Python 3.12.10，Linux 使用 Python 3.12.16。11 月 29 日的发布附件与构建提交 `32b9026` 的候选校验和一致。后续标签构建按 `requirements-release.txt` 安装并核对三个附件和构建清单。[候选构建日志](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/runs/46220254356)

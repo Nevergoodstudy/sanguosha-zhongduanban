@@ -373,11 +373,114 @@ def test_practice_checkpoint_rejects_changed_content_but_loads_earlier_files(tmp
     with pytest.raises(ValueError, match="different game content"):
         load_practice_checkpoint(destination)
 
-    checkpoint["content_version"] = "5b91aa8eab9b3ab1e2656523e8811429e7aa11cf35b0d736e2aff8302b090a41"
-    destination.write_text(json.dumps(checkpoint), encoding="utf-8")
-    assert load_practice_checkpoint(destination).game_seed == 42
+    for fingerprint in (
+        "5b91aa8eab9b3ab1e2656523e8811429e7aa11cf35b0d736e2aff8302b090a41",
+        "4915d6738e4c936bb0410a75aaa655740d9b613a76ede1830137e12a17547cbc",
+    ):
+        checkpoint["content_version"] = fingerprint
+        destination.write_text(json.dumps(checkpoint), encoding="utf-8")
+        assert load_practice_checkpoint(destination).game_seed == 42
 
     del checkpoint["content_version"]
     del checkpoint["match_id"]
+    del checkpoint["elapsed_seconds"]
+    del checkpoint["metrics_complete"]
     destination.write_text(json.dumps(checkpoint), encoding="utf-8")
-    assert load_practice_checkpoint(destination).game_seed == 42
+    restored = load_practice_checkpoint(destination)
+    assert restored.game_seed == 42
+    assert not restored.match_metrics_complete
+
+
+@pytest.mark.parametrize("difficulty", ["easy", "normal", "hard"])
+def test_identity_checkpoint_resumes_with_the_same_state_and_results(difficulty, tmp_path, monkeypatch):
+    from ai.bot import AIBot, AIDifficulty
+    from game.match_history import record_completed_match
+    from game.player import Identity
+    from game.practice_checkpoint import (
+        identity_checkpoint_path,
+        load_identity_checkpoint,
+        save_identity_checkpoint,
+    )
+    from game.skill import SkillSystem
+
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    engine = GameEngine()
+    engine.setup_game(5, role_preference="random", seed=42)
+    engine.choose_heroes({player.id: hero.id for player, hero in zip(
+        engine.players, engine.hero_repo.get_all_heroes(), strict=False
+    )})
+    engine.ai_bots.update({
+        player.id: AIBot(player, AIDifficulty(difficulty))
+        for player in engine.players if player.is_ai
+    })
+    engine.set_skill_system(SkillSystem(engine))
+    engine.start_game()
+
+    for _ in range(3):
+        engine.run_headless_turn()
+        engine.next_turn()
+    if difficulty == "hard":
+        for bot in engine.ai_bots.values():
+            bot.identity_guess[engine.human_player.id] = Identity.REBEL
+
+    destination = identity_checkpoint_path(engine.match_id)
+    save_identity_checkpoint(engine, destination)
+    resumed = load_identity_checkpoint(destination)
+    assert resumed.human_player == engine.human_player
+    assert resumed.players == engine.players
+    assert resumed.rng.getstate() == engine.rng.getstate()
+    assert resumed.current_player_index == engine.current_player_index
+    assert resumed.match_id == engine.match_id
+    assert {
+        bot_id: (bot.difficulty, bot.identity_guess) for bot_id, bot in resumed.ai_bots.items()
+    } == {
+        bot_id: (bot.difficulty, bot.identity_guess) for bot_id, bot in engine.ai_bots.items()
+    }
+
+    expected = engine.run_headless_battle(max_rounds=60)
+    assert expected["finished"]
+    assert resumed.run_headless_battle(max_rounds=60) == expected
+    assert resumed.players == engine.players
+    assert resumed.match_events == engine.match_events
+    assert resumed.rng.getstate() == engine.rng.getstate()
+    assert resumed.deck.draw_pile == engine.deck.draw_pile
+    assert resumed.deck.discard_pile == engine.deck.discard_pile
+    assert [{key: value for key, value in action.items() if key != "timestamp"}
+            for action in resumed.action_log] == [
+        {key: value for key, value in action.items() if key != "timestamp"}
+        for action in engine.action_log
+    ]
+    continuous_report, _ = record_completed_match(engine, practice=False)
+    resumed_report, _ = record_completed_match(resumed, practice=False)
+    assert resumed_report.players == continuous_report.players
+    assert resumed_report.duration_seconds > 0
+    assert resumed_report.metrics_complete
+
+
+def test_identity_checkpoint_rejects_changed_skill_pack(tmp_path, monkeypatch):
+    from ai.bot import AIBot, AIDifficulty
+    from game.practice_checkpoint import (
+        identity_checkpoint_path,
+        load_identity_checkpoint,
+        save_identity_checkpoint,
+    )
+
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    plugin_directory = tmp_path / "skills"
+    plugin_directory.mkdir()
+    pack = plugin_directory / "local.json"
+    pack.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("SANGUOSHA_SKILL_DIR", str(plugin_directory))
+
+    engine = GameEngine()
+    engine.setup_game(2, seed=42)
+    engine.choose_heroes({0: "liubei", 1: "ganning"})
+    engine.ai_bots[1] = AIBot(engine.players[1], AIDifficulty.EASY)
+    engine.start_game()
+    destination = identity_checkpoint_path(engine.match_id)
+    save_identity_checkpoint(engine, destination)
+    assert load_identity_checkpoint(destination).match_id == engine.match_id
+
+    pack.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="different game content"):
+        load_identity_checkpoint(destination)

@@ -144,6 +144,9 @@ class SkillPluginLoader:
 
         # 提取元信息
         meta = data.get("_meta", {})
+        if not isinstance(meta, dict):
+            self._errors.append(LoadError(str(path), "_meta must be an object"))
+            return 0
         plugin_name = meta.get("name", path.stem)
         plugin_version = meta.get("version", "1.0")
         plugin_author = meta.get("author", "")
@@ -177,11 +180,8 @@ class SkillPluginLoader:
                 continue
 
             if skill_id in self._plugin_skills:
-                logger.warning(
-                    "插件技能 '%s' (%s) 与其他插件冲突，覆盖",
-                    skill_id,
-                    path.name,
-                )
+                self._errors.append(LoadError(str(path), f"{skill_id}: 与先加载的插件冲突"))
+                continue
 
             self._plugin_skills[skill_id] = skill_def
             skill_ids.append(skill_id)
@@ -212,6 +212,28 @@ class SkillPluginLoader:
 
         if "steps" not in skill_def and "trigger" not in skill_def:
             errors.append("缺少 trigger 或 steps 字段")
+        if "hero_id" in skill_def:
+            for field in ("hero_id", "name", "description"):
+                if not isinstance(skill_def.get(field), str) or not skill_def[field].strip():
+                    errors.append(f"{field} must be a non-empty string")
+            if errors:
+                return errors
+            if dsl.trigger != "active" or dsl.phase not in (None, "play") or dsl.target or dsl.cost:
+                errors.append("Hero extensions require a self-only active skill without a cost")
+            if type(dsl.limit) is not int or dsl.limit < 0:
+                errors.append("limit must be a non-negative integer")
+            if not dsl.steps:
+                errors.append("A hero extension needs at least one step")
+            for step in dsl.steps:
+                if len(step) != 1:
+                    errors.append("Each extension step must contain exactly one operation")
+                    continue
+                operation, value = next(iter(step.items()))
+                if operation in ("draw", "heal") and type(value) is int and value > 0:
+                    continue
+                if operation == "log" and isinstance(value, str):
+                    continue
+                errors.append(f"Unsupported hero extension step: {operation}")
 
         return errors
 

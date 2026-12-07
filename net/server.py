@@ -15,21 +15,22 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from threading import Event
 from typing import TYPE_CHECKING, Any
 
-from websockets.typing import Origin
-
 from pydantic import ValidationError
 from websockets.exceptions import ConnectionClosed
+from websockets.typing import Origin
 
 if TYPE_CHECKING:
     import ssl
 
     from websockets.asyncio.server import ServerConnection
 
+from game.config import get_config
 from i18n import t as _t
+from logging_config import setup_logging
 
 from .models import validate_client_message
 from .protocol import ClientMsg, MsgType, RoomState, ServerMsg
@@ -761,7 +762,9 @@ class GameServer:
 
     def _build_ssl_context(self) -> ssl.SSLContext | None:
         """构建 SSL 上下文 (如果配置了证书)。"""
-        if not self._ssl_cert or not self._ssl_key:
+        if bool(self._ssl_cert) != bool(self._ssl_key):
+            raise ValueError("请同时配置 SANGUOSHA_WS_SSL_CERT 和 SANGUOSHA_WS_SSL_KEY")
+        if not self._ssl_cert:
             return None
         import ssl
 
@@ -794,17 +797,16 @@ class GameServer:
             logger.error("需要安装 websockets: pip install websockets")
             return
 
-        self._running = True
         ssl_ctx = self._build_ssl_context()
         if not ssl_ctx:
             logger.warning(
                 "Running without TLS (ws://). Auth tokens will be transmitted "
-                "in plaintext. Use --ssl-cert and --ssl-key for production."
+                "in plaintext. Set SANGUOSHA_WS_SSL_CERT and SANGUOSHA_WS_SSL_KEY for TLS."
             )
         protocol = "wss" if ssl_ctx else "ws"
-        logger.info(f"三国杀服务端启动: {protocol}://{self.host}:{self.port}")
 
         # 启动心跳超时检测后台任务
+        self._running = True
         self._heartbeat_task = asyncio.create_task(self._heartbeat_checker())
         serve_origins = self._get_serve_origins()
 
@@ -818,6 +820,7 @@ class GameServer:
                 ssl=ssl_ctx,
             ) as listening:
                 self.port = listening.sockets[0].getsockname()[1]
+                logger.info("三国杀服务端启动: %s://%s:%s", protocol, self.host, self.port)
                 while self._running:
                     await asyncio.sleep(0.1)
         finally:
@@ -841,25 +844,51 @@ class GameServer:
 # ==================== CLI 入口 ====================
 
 
+def run_server(host: str, port: int | None, *, lan_preview: bool, verbose: bool = False) -> None:
+    """Start the server with the shared command-line configuration."""
+    cfg = get_config()
+    if port is not None:
+        cfg = replace(cfg, websocket_port=port)
+    if errors := cfg.validate():
+        raise SystemExit("\n".join(errors))
+
+    level = "DEBUG" if verbose else cfg.log_level
+    setup_logging(level=level, enable_console=True, console_level=level)
+    # WebSocket DEBUG 会记录含有重连令牌的消息负载。
+    logging.getLogger("websockets").setLevel(logging.INFO)
+    server = GameServer(
+        host=host,
+        port=cfg.websocket_port,
+        rate_limit_window=cfg.ws_rate_limit_window,
+        rate_limit_max_msgs=cfg.ws_rate_limit_max_msgs,
+        max_connections=cfg.ws_max_connections,
+        max_connections_per_ip=cfg.ws_max_connections_per_ip,
+        max_message_size=cfg.ws_max_message_size,
+        heartbeat_timeout=cfg.ws_heartbeat_timeout,
+        allowed_origins=cfg.ws_allowed_origins,
+        ssl_cert=cfg.ws_ssl_cert,
+        ssl_key=cfg.ws_ssl_key,
+        lan_preview=lan_preview,
+    )
+    try:
+        asyncio.run(server.start())
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"服务端启动失败：{error}") from None
+
+
 def main() -> None:
     """命令行启动服务端"""
     import argparse
 
     parser = argparse.ArgumentParser(description="三国杀 WebSocket 服务端")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址")
-    parser.add_argument("--port", type=int, default=8765, help="监听端口")
+    parser.add_argument("--port", type=int, help="监听端口 (默认读取 SANGUOSHA_WS_PORT)")
     parser.add_argument("-v", "--verbose", action="store_true", help="详细日志")
     parser.add_argument("--lan-preview", action="store_true", help="启用局域网对局")
 
     args = parser.parse_args()
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
-
-    server = GameServer(host=args.host, port=args.port, lan_preview=args.lan_preview)
-    asyncio.run(server.start())
+    run_server(args.host, args.port, lan_preview=args.lan_preview, verbose=args.verbose)
 
 
 if __name__ == "__main__":

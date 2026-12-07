@@ -12,10 +12,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Container, Horizontal
 from textual.timer import Timer
 from textual.widgets import Button, Static
 
+from i18n import t
 from ui.textual_ui.modals.base import AnimatedModalScreen
 
 if TYPE_CHECKING:
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
 
 class WuxieResponseModal(AnimatedModalScreen[bool]):
     """无懈可击响应弹窗 — 5秒倒计时，显示锦囊信息"""
+
+    BINDINGS = [Binding("escape", "pass", show=False)]
 
     DEFAULT_CSS = """
     WuxieResponseModal {
@@ -68,14 +72,14 @@ class WuxieResponseModal(AnimatedModalScreen[bool]):
 
     def __init__(
         self,
-        trick_name: str = "锦囊",
+        trick_name: str | None = None,
         source_name: str = "",
         target_name: str = "",
         currently_cancelled: bool = False,
         countdown: int = 5,
     ):
         super().__init__()
-        self._trick_name = trick_name
+        self._trick_name = trick_name or t("ui.modal.trick")
         self._source_name = source_name
         self._target_name = target_name
         self._currently_cancelled = currently_cancelled
@@ -84,32 +88,41 @@ class WuxieResponseModal(AnimatedModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         # 构建锦囊信息描述
-        action = "取消" if self._currently_cancelled else "使用"
-        info_line = f"{self._source_name} 对 {self._target_name} {action}【{self._trick_name}】"
-        cancel_hint = "（当前已被无懈，再次无懈将恢复生效）" if self._currently_cancelled else ""
+        info_line = t(
+            "ui.modal.wuxie_info", source=self._source_name, target=self._target_name,
+            card=self._trick_name,
+        )
+        if self._currently_cancelled:
+            info_line += "\n" + t("ui.modal.wuxie_restore")
 
         with Container(id="wuxie-container"):
-            yield Static("🃏 是否使用【无懈可击】？", id="wuxie-title")
-            yield Static(f"{info_line}{cancel_hint}", id="wuxie-info")
-            yield Static(f"⏱ {self._remaining}s 后自动放弃", id="wuxie-countdown")
+            yield Static(t("ui.modal.wuxie_title"), id="wuxie-title")
+            yield Static(info_line, id="wuxie-info")
+            if self._remaining:
+                yield Static(t("ui.play.countdown", seconds=self._remaining), id="wuxie-countdown")
             with Horizontal(classes="btn-row"):
-                yield Button("🎴 使用无懈可击", id="btn-use-wuxie", variant="warning")
-                yield Button("⏭ 放弃", id="btn-skip-wuxie", variant="default")
+                yield Button(t("ui.modal.wuxie_use"), id="btn-use-wuxie", variant="warning")
+                yield Button(t("ui.modal.pass"), id="btn-skip-wuxie", variant="default")
 
     def on_mount(self) -> None:
         super().on_mount()  # 淡入动画
-        self._countdown_timer = self.set_interval(1.0, self._tick)
+        if self._remaining:
+            self._countdown_timer = self.set_interval(1.0, self._tick)
 
     def _tick(self) -> None:
         self._remaining -= 1
         try:
-            self.query_one("#wuxie-countdown", Static).update(f"⏱ {self._remaining}s 后自动放弃")
+            self.query_one("#wuxie-countdown", Static).update(t("ui.play.countdown", seconds=self._remaining))
         except Exception:
             pass
         if self._remaining <= 0:
             if self._countdown_timer:
                 self._countdown_timer.stop()
             self.dismiss(False)
+
+    def action_pass(self) -> None:
+        """Pass on the nullification response."""
+        self.dismiss(False)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if self._countdown_timer:

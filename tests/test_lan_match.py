@@ -1,14 +1,144 @@
 """Two actual clients exercising a LAN game over loopback."""
 
 import asyncio
+import os
+import shutil
+import subprocess
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
 
 from game.card import CardName
 from game.engine import GameEngine
 from net.client import GameClient
-from net.protocol import MsgType, RoomState
+from net.protocol import MsgType, RoomState, ServerMsg
 from net.server import GameServer
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@asynccontextmanager
+async def running_server(arguments, env):
+    server = await asyncio.create_subprocess_exec(
+        sys.executable, *arguments, "--lan-preview",
+        cwd=ROOT, env=env, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        async def wait_until_listening():
+            while line := await server.stderr.readline():
+                if "三国杀服务端启动" in line.decode("utf-8"):
+                    return
+            pytest.fail("server exited before listening")
+
+        await asyncio.wait_for(wait_until_listening(), timeout=10)
+        yield
+    finally:
+        if server.returncode is None:
+            server.terminate()
+        await asyncio.wait_for(server.wait(), timeout=5)
+
+
+@pytest.fixture
+def cli_env(tmp_path, unused_tcp_port):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("SANGUOSHA_")}
+    return {
+        **env,
+        "PYTHONIOENCODING": "utf-8",
+        "NO_PROXY": "127.0.0.1,localhost",
+        "no_proxy": "127.0.0.1,localhost",
+        "SANGUOSHA_LOG_FILE": str(tmp_path / "game.log"),
+        "SANGUOSHA_WS_PORT": str(unused_tcp_port),
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("arguments", "limit", "close_code"),
+    [
+        (("-m", "main", "--server"), "SANGUOSHA_WS_MAX_CONN", 1013),
+        (("-m", "net.server"), "SANGUOSHA_WS_MAX_CONN_PER_IP", 1008),
+    ],
+)
+async def test_server_cli_enforces_configured_connection_limit(arguments, limit, close_code, cli_env):
+    cli_env[limit] = "1"
+    cli_env["SANGUOSHA_LOG_LEVEL"] = "DEBUG"
+    uri = f"ws://127.0.0.1:{cli_env['SANGUOSHA_WS_PORT']}"
+    async with running_server(arguments, cli_env), connect(uri) as allowed:
+        welcome = ServerMsg.from_json(await asyncio.wait_for(allowed.recv(), timeout=5))
+        assert welcome.type == MsgType.HEARTBEAT_ACK
+        async with connect(uri) as rejected:
+            with pytest.raises(ConnectionClosed) as closed:
+                await asyncio.wait_for(rejected.recv(), timeout=5)
+        assert closed.value.rcvd.code == close_code
+    if welcome.data["token"] in Path(cli_env["SANGUOSHA_LOG_FILE"]).read_text(encoding="utf-8"):
+        pytest.fail("A reconnect token appeared in the server debug log", pytrace=False)
+
+
+@pytest.mark.asyncio
+async def test_client_cli_verifies_wss_trust_and_hostname(tmp_path, cli_env):
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("requires openssl to create a short-lived local certificate")
+    cert = tmp_path / "server.pem"
+    key = tmp_path / "server-key.pem"
+    subprocess.run(
+        [
+            openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+            "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+            "-keyout", str(key), "-out", str(cert),
+        ],
+        capture_output=True, check=True, timeout=10,
+    )
+    cli_env.update(SANGUOSHA_WS_SSL_CERT=str(cert), SANGUOSHA_WS_SSL_KEY=str(key))
+    async with running_server(("-m", "main", "--server"), cli_env):
+        for host, trusted_cert, expected_code in (
+            ("127.0.0.1", str(cert), 0),
+            ("127.0.0.1", str(tmp_path / "missing-ca.pem"), 1),
+            ("localhost", str(cert), 1),
+        ):
+            uri = f"wss://{host}:{cli_env['SANGUOSHA_WS_PORT']}"
+            client = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "main", "--connect", uri,
+                cwd=ROOT, env={**cli_env, "SSL_CERT_FILE": trusted_cert, "SSL_CERT_DIR": str(tmp_path)},
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            assert client.stdin is not None and client.stdout is not None
+            stage = "handshake"
+            try:
+                if expected_code == 0:
+                    prompt = await asyncio.wait_for(client.stdout.readline(), timeout=15)
+                    assert prompt.startswith(b"create ["), prompt
+                    stage = "quit"
+                    client.stdin.write(b"quit\n")
+                    await client.stdin.drain()
+                    await asyncio.wait_for(client.wait(), timeout=15)
+                else:
+                    _, stderr = await asyncio.wait_for(client.communicate(), timeout=15)
+                    assert "TLS 证书" in stderr.decode("utf-8")
+                assert client.returncode == expected_code
+            except asyncio.TimeoutError:
+                log = Path(cli_env["SANGUOSHA_LOG_FILE"]).read_text(encoding="utf-8")
+                pytest.fail(f"TLS client timed out during {stage} for {uri}\n{log[-2000:]}")
+            finally:
+                if client.returncode is None:
+                    client.kill()
+                    await client.wait()
+                client.stdin.close()
+
+
+def test_server_cli_rejects_incomplete_tls_configuration(cli_env):
+    result = subprocess.run(
+        [sys.executable, "-m", "main", "--server", "--lan-preview"],
+        cwd=ROOT, env={**cli_env, "SANGUOSHA_WS_SSL_CERT": "unused.pem"},
+        capture_output=True, text=True, encoding="utf-8", timeout=10,
+    )
+    assert result.returncode == 1
+    assert "请同时配置 SANGUOSHA_WS_SSL_CERT 和 SANGUOSHA_WS_SSL_KEY" in result.stderr
 
 
 @pytest.mark.asyncio

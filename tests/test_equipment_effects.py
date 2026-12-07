@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from game.card import Card, CardSubtype, CardSuit, CardType
 from game.engine import GameEngine
+from game.enums import GamePhase
 
 
 class TestBaiyinshizi:
@@ -104,6 +105,28 @@ class TestBaiyinshizi:
 
         # 不应该回复（因为已满血）
         assert player.hp == hp_before
+
+    def test_replacing_baiyinshizi_heals_and_keeps_new_armor(self, engine, baiyinshizi_card):
+        """更换白银狮子时触发脱装效果，并保留新防具。"""
+        player = engine.current_player
+        player.hp = player.max_hp - 2
+        replacement = Card(
+            id="bagua_test",
+            name="八卦阵",
+            card_type=CardType.EQUIPMENT,
+            subtype=CardSubtype.ARMOR,
+            suit=CardSuit.SPADE,
+            number=2,
+        )
+        engine.phase = GamePhase.PLAY
+        player.hand.extend([baiyinshizi_card, replacement])
+
+        assert engine.play_hand_card(player, baiyinshizi_card)
+        assert engine.play_hand_card(player, replacement)
+
+        assert player.hp == player.max_hp - 1
+        assert player.equipment.armor is replacement
+        assert engine.deck.discard_pile.count(baiyinshizi_card) == 1
 
 
 class TestGudingdao:

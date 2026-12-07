@@ -14,7 +14,39 @@ import gzip
 import json
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Literal
+
+from pydantic import JsonValue, TypeAdapter
+from typing_extensions import NotRequired, TypedDict
+
+from .match_history import MatchEvent
+
+
+class _CompressedEvent(TypedDict):
+    turn: NotRequired[int]
+    phase: NotRequired[str]
+    actor: NotRequired[str]
+    action: str
+    targets: NotRequired[list[str]]
+    cards: NotRequired[list[str]]
+    result: str
+    timestamp: NotRequired[float]
+
+
+class _CompressedReplay(TypedDict):
+    metadata: NotRequired[dict[str, JsonValue]]
+    events: list[_CompressedEvent]
+
+
+class _MatchReplay(TypedDict):
+    format: Literal["sanguosha-match"]
+    version: NotRequired[Literal["1.0"]]
+    events: list[MatchEvent]
+
+
+_COMPRESSED_REPLAY = TypeAdapter(_CompressedReplay)
+MATCH_REPLAY = TypeAdapter(_MatchReplay)
 
 
 @dataclass(slots=True)
@@ -36,9 +68,9 @@ class ReplayRecorder:
 
     def __init__(self) -> None:
         self.events: list[ReplayEvent] = []
-        self.metadata: dict[str, Any] = {}
+        self.metadata: dict[str, JsonValue] = {}
 
-    def start(self, metadata: dict[str, Any]) -> None:
+    def start(self, metadata: dict[str, JsonValue]) -> None:
         """开始录制，记录元数据。"""
         self.metadata = {
             "version": "1.0",
@@ -64,14 +96,14 @@ class ReplayRecorder:
 class ReplayPlayer:
     """游戏回放播放器。"""
 
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str | Path) -> None:
         with gzip.open(path, "rt", encoding="utf-8") as f:
-            data = json.load(f)
-        self.metadata: dict[str, Any] = data.get("metadata", {})
-        self.events: list[dict[str, Any]] = data.get("events", [])
+            data = _COMPRESSED_REPLAY.validate_json(f.read(), strict=True)
+        self.metadata = data.get("metadata", {})
+        self.events = data["events"]
         self._index: int = 0
 
-    def next_event(self) -> dict[str, Any] | None:
+    def next_event(self) -> _CompressedEvent | None:
         """获取下一个事件，到末尾返回 None。"""
         if self._index >= len(self.events):
             return None
