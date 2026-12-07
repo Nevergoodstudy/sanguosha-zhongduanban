@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from i18n import t
+from i18n import card_name, t
 
 if TYPE_CHECKING:
     from game.card import Card
@@ -151,18 +151,18 @@ class TextualUIBridge:
             return None
         from ui.textual_ui.modals.wuxie_modal import WuxieResponseModal
 
-        trick_name = str(trick_card.name) if trick_card else "锦囊"
+        trick_name = card_name(trick_card.name) if trick_card else None
         source_name = source.name if source else "?"
-        target_name = target.name if target else "全体"
+        target_name = target.name if target else t("ui.modal.everyone")
         result = self._push_modal_and_wait(
             lambda: WuxieResponseModal(
                 trick_name=trick_name,
                 source_name=source_name,
                 target_name=target_name,
                 currently_cancelled=currently_cancelled,
-                countdown=5,
+                countdown=0 if self._screen.practice else 5,
             ),
-            timeout=10,
+            timeout=None if self._screen.practice else 10,
         )
         if result:
             return wuxie_cards[0]
@@ -200,7 +200,7 @@ class TextualUIBridge:
     #  GameUI Protocol — 玩家操作                                         #
     # ================================================================== #
 
-    def choose_target(self, player, targets, prompt="选择目标"):
+    def choose_target(self, player, targets, prompt=None):
         """选择目标 → TargetSelectModal"""
         from ui.textual_ui.modals.target_modal import TargetSelectModal
 

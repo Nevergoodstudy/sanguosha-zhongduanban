@@ -131,22 +131,25 @@ def card_name(card_id: str) -> str:
                  也接受中文原名（会自动反查）。
     """
     key = f"card.{card_id}"
-    result = t(key)
-    if not _is_missing(key, result):
-        return result
-
-    # 尝试通过中文名反查 (兼容旧代码用中文名调用)
     if _locale not in _tables:
         _tables[_locale] = _load_table(_locale)
-    zh_table = _tables.get("zh_CN")
-    if zh_table is None:
-        zh_table = _load_table("zh_CN")
-        _tables["zh_CN"] = zh_table
-    for k, v in zh_table.items():
-        if k.startswith("card.") and v == card_id:
-            return t(k)
+    if "zh_CN" not in _tables:
+        _tables["zh_CN"] = _load_table("zh_CN")
 
-    return card_id  # 未找到则原样返回
+    zh_table = _tables["zh_CN"]
+    if key not in zh_table and key not in _tables[_locale]:
+        if _locale == "zh_CN":
+            return card_id
+        key = next(
+            (key for key, label in zh_table.items() if key.startswith("card.") and label == card_id),
+            key,
+        )
+    return t(key, fallback=card_id)
+
+
+def hero_name(hero_id: str, *, fallback: str | None = None) -> str:
+    """Return the translated display name for a loaded hero."""
+    return t(f"hero.name.{hero_id}", fallback=fallback or hero_id)
 
 
 def skill_name(skill_id: str) -> str:

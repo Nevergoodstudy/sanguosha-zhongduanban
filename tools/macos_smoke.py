@@ -48,12 +48,13 @@ def press(terminal: int, *keys: bytes) -> None:
         time.sleep(0.08)
 
 
-def play(terminal: int, *, practice: bool) -> None:
+def play(terminal: int, *, practice: bool, started: float) -> None:
     """Drive a classic start or a complete practice match by keyboard."""
     output = bytearray()
     play_hint = t("ui.play.play_hint")
     target_prompt = t("ui.modal.target_for", card=card_name("sha"))
     expect(terminal, output, t("ui.menu.start").split(" ", 1)[1])
+    print(f"Startup to main menu: {(time.monotonic() - started) * 1000:.1f} ms", flush=True)
     if not practice:
         press(terminal, b"\r")
         expect(terminal, output, t("ui.setup.start").split(" ", 1)[1])
@@ -114,6 +115,7 @@ def smoke(binary: Path, *, practice: bool, columns: int, rows: int, locale: str)
                 "SANGUOSHA_DATA_HOME": run_dir,
                 "SANGUOSHA_LOG_FILE": str(Path(run_dir) / "game.log"),
             }
+            started = time.monotonic()
             with subprocess.Popen(
                 [binary, "--lang", locale],
                 cwd=run_dir,
@@ -124,7 +126,7 @@ def smoke(binary: Path, *, practice: bool, columns: int, rows: int, locale: str)
                 start_new_session=True,
             ) as game:
                 try:
-                    play(terminal, practice=practice)
+                    play(terminal, practice=practice, started=started)
                     deadline = time.monotonic() + 10
                     while game.poll() is None and time.monotonic() < deadline:
                         if select.select([terminal], [], [], 0.1)[0]:

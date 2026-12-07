@@ -18,20 +18,21 @@ class GameSetupScreen(Screen):
         align: center middle;
     }
     #setup-box {
-        width: 50;
+        width: 62;
+        max-width: 100%;
         height: auto;
-        border: double blue;
+        border: double $primary;
         padding: 1 2;
     }
     #setup-title {
         text-align: center;
         text-style: bold;
-        color: cyan;
+        color: $accent;
         margin-bottom: 1;
     }
     .setup-select {
         width: 100%;
-        margin: 1 0;
+        margin: 0 0 1 0;
     }
     #btn-go {
         width: 100%;
@@ -91,6 +92,6 @@ class GameSetupScreen(Screen):
             # 转到选将界面
             from .hero_select import HeroSelectScreen
 
-            self.app.push_screen(
+            self.app.switch_screen(
                 HeroSelectScreen(player_count, str(difficulty), str(role_preference))
             )

@@ -206,6 +206,13 @@ class Hero:
         if isinstance(self.kingdom, str):
             self.kingdom = Kingdom(self.kingdom)
 
+    @property
+    def display_name(self) -> str:
+        """Return the localized name while preserving the loaded hero name."""
+        from i18n import hero_name
+
+        return hero_name(self.id, fallback=self.name)
+
     def get_skill(self, skill_id: str) -> Skill | None:
         """根据ID获取技能
 

@@ -33,6 +33,9 @@ class AnimatedModalScreen(ModalScreen[T]):
 
     def on_mount(self) -> None:
         """推入屏幕时执行淡入动画"""
+        if self.app.has_class("high-contrast"):
+            self.styles.opacity = 1.0
+            return
         self.styles.animate(
             "opacity",
             value=1.0,

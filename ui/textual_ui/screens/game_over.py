@@ -2,14 +2,28 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Static
+from textual.widgets import Button, OptionList, Static
 
 from game.match_history import MatchResult
-from i18n import identity_name, t as _t
+from i18n import hero_name, identity_name
+from i18n import t as _t
+
+
+def _history_date(timestamp: float) -> str:
+    """Display a local date, falling back to UTC outside the platform's range."""
+    try:
+        date = datetime.fromtimestamp(timestamp)
+    except (OSError, OverflowError, ValueError):
+        date = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=timestamp)
+        return date.strftime("%Y-%m-%d %H:%M UTC")
+    return date.strftime("%Y-%m-%d %H:%M")
 
 
 class GameOverScreen(Screen):
@@ -51,7 +65,7 @@ class GameOverScreen(Screen):
             yield Static(self._message, markup=False)
             if self.report:
                 yield Button(_t("ui.result.again"), id="btn-again", variant="success")
-                yield Button(_t("ui.menu.history"), id="btn-report")
+                yield Button(_t("ui.report.current"), id="btn-report")
                 if not self.report_saved:
                     yield Static(_t("ui.report.save_failed"))
             yield Button(_t("ui.result.menu"), id="btn-back", variant="primary")
@@ -83,8 +97,63 @@ class GameOverScreen(Screen):
             self.app.exit()
 
 
+class MatchHistoryScreen(Screen):
+    """Select a match report from newest to oldest."""
+
+    BINDINGS = [Binding("escape", "close_history", show=False)]
+    CSS = """
+    MatchHistoryScreen { align: center middle; }
+    #history-box {
+        width: 90%;
+        height: 90%;
+        border: round $accent;
+        padding: 1 2;
+    }
+    #history-reports { height: 1fr; }
+    """
+
+    def __init__(self, reports: list[MatchResult]):
+        super().__init__()
+        self.reports = reports
+
+    def compose(self) -> ComposeResult:
+        """Display stored matches or an empty-history message."""
+        with Container(id="history-box"):
+            yield Static(_t("ui.menu.history"))
+            if self.reports:
+                yield OptionList(
+                    *(
+                        Text(_t(
+                            "ui.report.history_entry",
+                            date=_history_date(report.timestamp),
+                            mode=_t(f"ui.report.mode.{report.mode}", fallback=report.mode),
+                            winner=identity_name(report.winner),
+                            players=report.player_count,
+                            rounds=report.rounds,
+                        ))
+                        for report in self.reports
+                    ),
+                    id="history-reports",
+                )
+            if not self.reports:
+                yield Static(_t("ui.report.empty"))
+            yield Button(_t("ui.report.back"), id="btn-history-back", variant="primary")
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        """Open the selected report."""
+        self.app.push_screen(MatchReportScreen(self.reports[event.option_index]))
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Close history when the back button is pressed."""
+        self.action_close_history()
+
+    def action_close_history(self) -> None:
+        """Return to the previous screen."""
+        self.app.pop_screen()
+
+
 class MatchReportScreen(Screen):
-    """展示最近一局的结果和对局记录。"""
+    """Display the result, statistics, and timeline of one match."""
 
     BINDINGS = [Binding("escape", "close_report", show=False)]
     CSS = """
@@ -105,7 +174,7 @@ class MatchReportScreen(Screen):
     def compose(self) -> ComposeResult:
         report = self.report
         with Container(id="report-box"):
-            yield Static(_t("ui.menu.history"))
+            yield Static(_t("ui.report.current"))
             if report:
                 yield Static(_t(
                     "ui.report.summary", winner=identity_name(report.winner),
@@ -114,6 +183,20 @@ class MatchReportScreen(Screen):
                 if report.game_version:
                     yield Static(_t("ui.report.version", version=report.game_version), markup=False)
                 with VerticalScroll(id="report-events"):
+                    if report.metrics_version:
+                        if not report.metrics_complete:
+                            yield Static(_t("ui.report.metrics_partial"), markup=False)
+                        yield Static(
+                            _t("ui.report.duration", seconds=round(report.duration_seconds)),
+                            markup=False,
+                        )
+                        for player in report.players:
+                            hero = hero_name(player.hero_id, fallback=player.hero)
+                            yield Static(_t(
+                                "ui.report.player_stats", player=player.name, hero=hero,
+                                cards=player.cards_played, dealt=player.damage_dealt,
+                                taken=player.damage_taken, kills=player.kills,
+                            ), markup=False)
                     yield Static("\n".join(
                         f"{event['turn']} · {event['message']}" for event in report.events
                     ), markup=False)

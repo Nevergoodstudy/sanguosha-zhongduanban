@@ -11,13 +11,8 @@ from textual.containers import Container
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
-# 各身份的胜利条件描述
-_WIN_CONDITIONS = {
-    "lord": "消灭所有反贼和内奸",
-    "loyalist": "保护主公，消灭所有反贼和内奸",
-    "rebel": "消灭主公",
-    "spy": "成为最后的幸存者（先帮主公消灭反贼，再单挑主公）",
-}
+from game.win_checker import get_identity_win_condition
+from i18n import t
 
 # 身份颜色
 _IDENTITY_COLORS = {
@@ -69,16 +64,16 @@ class IdentityRevealModal(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         color = _IDENTITY_COLORS.get(self.identity_value, "white")
-        condition = _WIN_CONDITIONS.get(self.identity_value, "未知")
+        condition = get_identity_win_condition(self.identity_value)
         yield Container(
-            Static("🎭 身份揭示", id="reveal-title"),
+            Static(t("ui.modal.identity_title"), id="reveal-title"),
             Static(
-                f"你的身份是: [{color}]【{self.identity_chinese}】[/{color}]",
+                t("ui.play.identity", role=f"[{color}]{self.identity_chinese}[/{color}]"),
                 id="reveal-identity",
             ),
-            Static(f"胜利条件: {condition}", id="reveal-condition"),
-            Static("⚠ 除主公外，其他玩家的身份对你是隐藏的", id="reveal-hint"),
-            Button("✔ 确认", id="btn-confirm", variant="success"),
+            Static(t("ui.play.objective", condition=condition), id="reveal-condition"),
+            Static(t("ui.modal.identity_hint"), id="reveal-hint"),
+            Button(t("ui.modal.confirm"), id="btn-confirm", variant="success"),
             id="reveal-box",
         )
 

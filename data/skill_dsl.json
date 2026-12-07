@@ -4,7 +4,7 @@
     "trigger": "phase_end",
     "steps": [
       {"draw": 1},
-      {"log": "{player} 发动【{skill}】，摸了 1 张牌"}
+      {"localized_log": "skill_dsl.draw_one"}
     ]
   },
   "jushou": {
@@ -12,7 +12,7 @@
     "steps": [
       {"draw": 3},
       {"flip": true},
-      {"log": "{player} 发动【{skill}】，摸了 3 张牌并翻面"}
+      {"localized_log": "skill_dsl.draw_flip"}
     ]
   },
   "kurou": {
@@ -22,14 +22,14 @@
     "steps": [
       {"lose_hp": 1},
       {"draw": 2},
-      {"log": "{player} 发动【{skill}】，失去 1 点体力，摸了 2 张牌"}
+      {"localized_log": "skill_dsl.lose_hp_draw_two"}
     ]
   },
   "xiaoji": {
     "trigger": "on_lose_equip",
     "steps": [
       {"draw": 2},
-      {"log": "{player} 发动【{skill}】，摸了 2 张牌"}
+      {"localized_log": "skill_dsl.draw_two"}
     ]
   },
   "qingnang": {
@@ -41,32 +41,32 @@
     "target": {"type": "any"},
     "steps": [
       {"heal": {"target": "target", "amount": 1}},
-      {"log": "{player} 发动【{skill}】，{target} 回复了 1 点体力"}
+      {"localized_log": "skill_dsl.heal_target"}
     ]
   },
   "jianxiong": {
     "trigger": "after_damaged",
     "steps": [
       {"get_card": {"from": "damage_card"}},
-      {"log": "{player} 发动【{skill}】，获得了伤害牌"}
+      {"localized_log": "skill_dsl.damage_card"}
     ]
   },
   "fankui": {
     "trigger": "after_damaged",
     "steps": [
       {"get_card": {"from": "source"}},
-      {"log": "{player} 发动【{skill}】，获得了 {source} 的一张牌"}
+      {"localized_log": "skill_dsl.take_card"}
     ]
   },
   "ganglie": {
     "trigger": "after_damaged",
     "steps": [
-      {"log": "{player} 发动【{skill}】"},
+      {"localized_log": "skill_dsl.activate"},
       {"judge": {
         "success_if": {"not_suit": "heart"},
         "success": [
           {"if": {"check": "source_hand_ge", "value": 2},
-           "then": [{"discard": {"from": "hand", "player": "source", "count": 2}}, {"log": "{source} 弃置了两张牌"}],
+           "then": [{"discard": {"from": "hand", "player": "source", "count": 2}}, {"localized_log": "skill_dsl.source_discards_two"}],
            "else": [{"damage": {"target": "source", "amount": 1}}]}
         ],
         "fail": []
@@ -77,7 +77,7 @@
     "trigger": "phase_discard",
     "condition": [{"check": "no_sha_used"}],
     "steps": [
-      {"log": "{player} 发动【{skill}】，跳过弃牌阶段"}
+      {"localized_log": "skill_dsl.skip_discard"}
     ]
   },
   "kuanggu": {
@@ -88,13 +88,13 @@
     ],
     "steps": [
       {"heal": 1},
-      {"log": "{player} 发动【{skill}】，回复了 1 点体力"}
+      {"localized_log": "skill_dsl.heal_self"}
     ]
   },
   "yingzi": {
     "trigger": "phase_draw",
     "steps": [
-      {"log": "{player} 发动【{skill}】，多摸一张牌"}
+      {"localized_log": "skill_dsl.draw_extra"}
     ]
   },
   "zhiheng": {
@@ -103,7 +103,7 @@
     "limit": 1,
     "condition": [{"check": "has_hand_cards", "min": 1}],
     "steps": [
-      {"log": "{player} 发动【{skill}】，弃置牌后摸等量的牌"}
+      {"localized_log": "skill_dsl.discard_and_draw"}
     ]
   },
   "rende": {
@@ -112,7 +112,7 @@
     "condition": [{"check": "has_hand_cards", "min": 1}],
     "steps": [
       {"transfer": {"from": "hand", "to": "target.hand"}},
-      {"log": "{player} 发动【{skill}】"}
+      {"localized_log": "skill_dsl.activate"}
     ]
   },
   "jieyin": {
@@ -125,7 +125,7 @@
     "steps": [
       {"heal": {"target": "self", "amount": 1}},
       {"heal": {"target": "target", "amount": 1}},
-      {"log": "{player} 发动【{skill}】，与 {target} 各回复 1 点体力"}
+      {"localized_log": "skill_dsl.heal_pair"}
     ]
   },
   "liegong": {
@@ -135,13 +135,13 @@
       {"check": "target_hand_le_range", "operator": "or"}
     ],
     "steps": [
-      {"log": "{player} 发动【{skill}】，{target} 不能使用【闪】"}
+      {"localized_log": "skill_dsl.no_dodge"}
     ]
   },
   "shensu": {
     "trigger": "active",
     "steps": [
-      {"log": "{player} 发动【{skill}】，视为对 {target} 使用【杀】"},
+      {"localized_log": "skill_dsl.as_strike"},
       {"damage": {"target": "target", "amount": 1}}
     ]
   },
@@ -150,8 +150,20 @@
     "trigger": "phase_end",
     "steps": [
       {"draw": 2},
-      {"log": "{player} 发动【{skill}】，摸了 2 张牌"}
+      {"localized_log": "skill_dsl.draw_two"}
     ]
+  },
+  "yijue": {
+    "trigger": "active",
+    "phase": "play",
+    "limit": 1,
+    "condition": [{"check": "hand_below_hp"}, {"check": "deck_has_cards"}],
+    "steps": [{"draw": 1}, {"localized_log": "skill_msg.yijue"}]
+  },
+  "yajiao": {
+    "trigger": "passive",
+    "condition": [{"check": "draw_pile_has_cards"}],
+    "steps": [{"draw": 1}, {"localized_log": "skill_msg.yajiao"}]
   },
   "zhufu": {
     "_comment": "徐庶测试技能：主动失去1点体力，摸三张牌",
@@ -161,7 +173,7 @@
     "steps": [
       {"lose_hp": 1},
       {"draw": 3},
-      {"log": "{player} 发动【{skill}】，失去 1 点体力，摸了 3 张牌"}
+      {"localized_log": "skill_dsl.lose_hp_draw_three"}
     ]
   }
 }

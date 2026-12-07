@@ -1,0 +1,24 @@
+# Python 3.14 release environments
+altgraph==0.17.5
+annotated-types==0.8.0
+linkify-it-py==2.2.0
+macholib==1.16.4 ; sys_platform == "darwin"
+markdown-it-py==4.3.0
+mdit-py-plugins==0.7.0
+mdurl==0.1.2
+packaging==26.4
+pefile==2024.8.26 ; sys_platform == "win32"
+pip==26.2.2
+platformdirs==4.14.9
+pydantic==2.14.4
+pydantic-core==2.50.5
+pygments==2.21.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
+pywin32-ctypes==0.2.3 ; sys_platform == "win32"
+rich==15.0.0
+setuptools==84.2.1
+textual==8.2.8
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+websockets==17.4

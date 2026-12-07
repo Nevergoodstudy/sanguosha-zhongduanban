@@ -15,6 +15,8 @@ from textual.reactive import reactive
 from textual.timer import Timer
 from textual.widgets import Static
 
+from i18n import card_name, get_locale, kingdom_name, t
+
 if TYPE_CHECKING:
     pass
 
@@ -88,15 +90,17 @@ class PlayerPanel(Static, can_focus=True):
         """设置 tooltip 显示技能描述"""
         p = self._player
         if p.hero and hasattr(p.hero, "skills"):
-            lines = [f"【{p.hero.name}】 {p.hero.kingdom.chinese_name}"]
+            lines = [f"{p.hero.display_name} · {kingdom_name(p.hero.kingdom.value)}"]
             for s in p.hero.skills:
-                lines.append(f"  ▸ 【{s.display_name}】{s.display_description}")
+                lines.append(s.display_name)
+                if get_locale() == "zh_CN" or s.display_description != s.description:
+                    lines.append(s.display_description)
             self.tooltip = "\n".join(lines)
 
     def render(self) -> str:
         """渲染三国杀OL风格玩家面板"""
         p = self._player
-        hero_name = p.hero.name if p.hero else "?"
+        hero_name = p.hero.display_name if p.hero else "?"
         kingdom = p.hero.kingdom.value if p.hero else ""
         kingdom_color = KINGDOM_COLORS.get(kingdom, "white")
 
@@ -106,11 +110,11 @@ class PlayerPanel(Static, can_focus=True):
             from game.player import Identity
 
             if p.identity == Identity.LORD:
-                identity_str = "[bold red]👑[/bold red]"
+                identity_str = f"[bold]{p.identity.chinese_name}[/bold]"
             elif not p.is_alive:
                 identity_str = f"[dim]({p.identity.chinese_name})[/dim]"
             else:
-                identity_str = "[dim]❓[/dim]"
+                identity_str = t("ui.play.hidden_role")
 
         # HP 条（视觉进度条风格）
         if p.is_alive:
@@ -124,15 +128,15 @@ class PlayerPanel(Static, can_focus=True):
             hp_empty = "[dim]░[/dim]" * (p.max_hp - p.hp)
             hp_bar = f"{hp_filled}{hp_empty} {p.hp}/{p.max_hp}"
         else:
-            hp_bar = "[dim]💀 已阵亡[/dim]"
+            hp_bar = t("ui.play.eliminated")
 
         # 装备图标（紧凑单行）
         equip_icons = []
         if hasattr(p, "equipment"):
             if p.equipment.weapon:
-                equip_icons.append(f"[bold]⚔[/bold]{p.equipment.weapon.name}")
+                equip_icons.append(f"[bold]⚔[/bold]{card_name(p.equipment.weapon.name)}")
             if p.equipment.armor:
-                equip_icons.append(f"[bold]🛡[/bold]{p.equipment.armor.name}")
+                equip_icons.append(f"[bold]🛡[/bold]{card_name(p.equipment.armor.name)}")
             if p.equipment.horse_minus:
                 equip_icons.append("[red]-🐎[/red]")
             if p.equipment.horse_plus:
@@ -142,28 +146,27 @@ class PlayerPanel(Static, can_focus=True):
         # 状态标记
         status_parts = []
         if getattr(p, "is_chained", False):
-            status_parts.append("[yellow]🔗[/yellow]")
+            status_parts.append(t("ui.play.chained"))
         if getattr(p, "flipped", False):
-            status_parts.append("[dim]🔄[/dim]")
+            status_parts.append(t("ui.play.turned_over"))
         # 判定区
         if hasattr(p, "judge_area") and p.judge_area:
             for jc in p.judge_area:
-                status_parts.append(f"[red]⚠{jc.name}[/red]")
+                status_parts.append(f"[red]⚠{card_name(jc.name)}[/red]")
         status_str = " ".join(status_parts)
 
         # 距离/攻击范围标记
         dist_str = ""
         if self._distance >= 0 and p.is_alive:
-            range_icon = "[⚔]" if self._in_range else "[✖]"
-            range_color = "green" if self._in_range else "red"
-            dist_str = f"[{range_color}]距{self._distance}{range_icon}[/{range_color}]"
+            range_label = t("ui.play.in_range" if self._in_range else "ui.play.out_of_range")
+            dist_str = t("ui.play.distance", distance=self._distance, range=range_label)
 
         # 组装两行显示
         line1 = (
             f"[{kingdom_color}]█▌[/{kingdom_color}] "
             f"{identity_str} [bold]{p.name}[/bold] {hero_name}  "
             f"{hp_bar}  "
-            f"🃏[bold]{p.hand_count}[/bold]"
+            + t("ui.modal.hand_count", count=p.hand_count)
         )
         if dist_str:
             line1 += f"  {dist_str}"
@@ -175,6 +178,8 @@ class PlayerPanel(Static, can_focus=True):
             line2_parts.append(status_str)
         if line2_parts:
             line1 += "\n    " + "  ".join(line2_parts)
+        if self.has_class("active-turn"):
+            line1 = "▶ " + line1
 
         return line1
 
@@ -193,10 +198,10 @@ class PlayerPanel(Static, can_focus=True):
         self.remove_class("dead", "dying", "active-turn")
         if not player.is_alive:
             self.add_class("dead")
-        elif player.hp <= 0:
+        if player.is_dying:
             self.add_class("dying")
         # P2-1: HP 变化动画反馈
-        if new_hp != old_hp and player.is_alive:
+        if new_hp != old_hp and player.is_alive and not self.app.has_class("high-contrast"):
             css_cls = "pulse-damage" if new_hp < old_hp else "pulse-heal"
             self.add_class(css_cls)
             self.styles.animate(

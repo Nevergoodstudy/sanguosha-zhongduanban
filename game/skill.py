@@ -4,17 +4,17 @@
 
 from __future__ import annotations
 
-import json
 import logging
+import os
 from collections.abc import Callable
-from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from .constants import SkillId, SkillTiming
 from .enums import GamePhase
-from .hero import SkillType
+from .hero import Skill, SkillType
 from .skill_dsl import SkillDsl
 from .skill_interpreter import SkillInterpreter
+from .skill_plugin import SkillPluginLoader
 from .skills import get_all_skill_handlers
 
 if TYPE_CHECKING:
@@ -59,10 +59,9 @@ class SkillSystem:
         # M2-T02: DSL 解释器
         self._interpreter = SkillInterpreter(game_engine)
         self._dsl_registry: dict[str, SkillDsl] = {}
-        self._load_dsl_definitions()
-
         # 技能处理器映射（从 skills 子包按势力加载）
         self._skill_handlers: dict[str, Callable[..., bool]] = get_all_skill_handlers()
+        self._load_dsl_definitions()
 
     def __getattr__(self, name: str) -> Callable[..., bool]:
         """向后兼容：将 _handle_xxx 属性访问代理到 _skill_handlers['xxx']。"""
@@ -75,26 +74,41 @@ class SkillSystem:
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
 
     def _load_dsl_definitions(self) -> None:
-        """M2-T03: 从 data/skill_dsl.json 加载 DSL 定义"""
-        dsl_path = Path(__file__).parent.parent / "data" / "skill_dsl.json"
-        if not dsl_path.exists():
-            logger.info("No skill_dsl.json found, DSL disabled")
-            return
-        try:
-            with open(dsl_path, encoding="utf-8") as f:
-                raw = json.load(f)
-            for skill_id, dsl_data in raw.items():
-                if skill_id.startswith("_"):
-                    continue  # skip comments
-                dsl = SkillDsl.from_dict(dsl_data)
-                errors = dsl.validate()
-                if errors:
-                    logger.warning("DSL validation errors for %s: %s", skill_id, errors)
-                else:
-                    self._dsl_registry[skill_id] = dsl
-            logger.info("Loaded %d skill DSL definitions", len(self._dsl_registry))
-        except Exception as e:
-            logger.error("Failed to load skill DSL: %s", e)
+        """Load built-in definitions and explicitly enabled local JSON skill files."""
+        plugin_directory = os.environ.get("SANGUOSHA_SKILL_DIR")
+        loader = SkillPluginLoader(plugin_dir=plugin_directory)
+        if plugin_directory:
+            loader.discover()
+        if not plugin_directory:
+            loader.load_builtin()
+        for issue in loader.get_errors():
+            logger.warning("Skill definition rejected: %s", issue)
+        for skill_id, definition in loader.get_all_skills().items():
+            dsl = SkillDsl.from_dict(definition)
+            errors = dsl.validate()
+            if errors:
+                logger.warning("Invalid skill definition %s: %s", skill_id, errors)
+                continue
+            if not loader.is_plugin_skill(skill_id):
+                self._dsl_registry[skill_id] = dsl
+                continue
+            hero_id = definition.get("hero_id")
+            if not isinstance(hero_id, str):
+                continue
+            hero = self.engine.hero_repo.get_hero(hero_id)
+            if hero is None or skill_id in self._skill_handlers:
+                logger.warning("Skill %s has an unknown hero or conflicts with a Python skill", skill_id)
+                continue
+            self._dsl_registry[skill_id] = dsl
+            if hero.get_skill(skill_id) is None:
+                hero.skills.append(Skill(
+                    id=skill_id,
+                    name=definition["name"],
+                    description=definition["description"],
+                    skill_type=SkillType.ACTIVE,
+                    timing=SkillTiming.PLAY,
+                    limit_per_turn=dsl.limit,
+                ))
 
     def get_dsl(self, skill_id: str) -> SkillDsl | None:
         """获取技能的 DSL 定义（无则 None）"""
@@ -164,8 +178,7 @@ class SkillSystem:
     ) -> bool:
         """触发技能
 
-        优先使用 DSL 解释器执行，若 DSL 未定义或执行失败，
-        回退到 Python handler。
+        根据技能选择 DSL 或 Python 实现。DSL 拒绝使用时保留拒绝结果。
 
         Args:
             skill_id: 技能ID
@@ -179,25 +192,13 @@ class SkillSystem:
         # DSL-first: 尝试通过解释器执行
         # The registered handlers for choice-based skills settle all selections,
         # including costs and effects that their older DSL entries only describe.
-        dsl = None if skill_id in _PLAY_SELECTIONS else self._dsl_registry.get(skill_id)
+        use_python = skill_id in _PLAY_SELECTIONS or skill_id == SkillId.KUROU
+        dsl = None if use_python else self._dsl_registry.get(skill_id)
         if dsl is not None:
-            try:
-                # 解析技能中文名（避免 DSL 日志显示拼音）
-                skill_chinese_name = self._resolve_skill_name(skill_id, player)
-                result = self._interpreter.execute(
-                    dsl,
-                    player,
-                    skill_chinese_name,
-                    targets=targets,
-                    cards=cards,
-                    source=source,
-                    damage_card=damage_card,
-                )
-                if result:
-                    return True
-                # DSL 返回 False（条件不满足等），回退到 Python
-            except Exception as e:
-                logger.warning("DSL exec failed for %s, fallback: %s", skill_id, e)
+            return self._interpreter.execute(
+                dsl, player, self._resolve_skill_name(skill_id, player),
+                targets=targets, cards=cards, source=source, damage_card=damage_card,
+            )
 
         # Python fallback
         if skill_id not in self._skill_handlers:
@@ -379,25 +380,20 @@ class SkillSystem:
         """
         dsl = self._dsl_registry.get(skill_id)
         if dsl is not None:
-            try:
-                skill_chinese_name = self._resolve_skill_name(skill_id, player)
-                result = self._interpreter.execute(
-                    dsl, player, skill_chinese_name, source=source, damage_card=damage_card
-                )
-                if result:
-                    return True
-            except Exception as e:
-                logger.warning("DSL exec failed for %s, fallback: %s", skill_id, e)
+            return self._interpreter.execute(
+                dsl, player, self._resolve_skill_name(skill_id, player),
+                source=source, damage_card=damage_card,
+            )
 
         py_kw = _py_kwargs or {}
         return _py_handler(player, self.engine, **py_kw)
 
     def _resolve_skill_name(self, skill_id: str, player: Player) -> str:
-        """将 skill_id（拼音）解析为中文技能名，用于日志显示"""
+        """Return the skill display name used in match logs."""
         # 优先从玩家武将的技能对象获取
         skill_obj = player.get_skill(skill_id)
-        if skill_obj and skill_obj.name and skill_obj.name != skill_id:
-            return skill_obj.name
+        if skill_obj:
+            return skill_obj.display_name
         # 回退到 SKILL_DESCRIPTIONS 映射表
         desc = SKILL_DESCRIPTIONS.get(skill_id)
         if desc:

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from textual.app import App
 from textual.binding import Binding
 
+from i18n import t
 from ui.textual_ui.bridge import TextualUIBridge  # noqa: F401
 
 # -- 向后兼容：从 screens 子包重导出所有 Screen 类 --
@@ -22,6 +23,7 @@ from ui.textual_ui.screens import (  # noqa: F401
     MainMenuScreen,
     RulesScreen,
 )
+from ui.textual_ui.themes import ThemeManager
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -59,18 +61,47 @@ class SanguoshaApp(App):
     }
     """
 
+    CSS += """
+    .high-contrast Button:focus,
+    .high-contrast Select:focus > SelectCurrent,
+    .high-contrast ScrollableContainer:focus,
+    .high-contrast CardWidget:focus,
+    .high-contrast PlayerPanel:focus {
+        border: heavy $accent;
+        background: $background;
+        color: $text;
+        opacity: 100%;
+        text-style: bold underline;
+    }
+    .high-contrast .dead {
+        opacity: 100%;
+    }
+    """
+
     BINDINGS = [
-        Binding("ctrl+q", "quit", "退出", priority=True),
         Binding("q", "quit_match", show=False, priority=True),
     ]
 
     def __init__(
-        self, *, practice_checkpoint: Path | None = None, resume_engine: GameEngine | None = None
+        self,
+        *,
+        practice_checkpoint: Path | None = None,
+        resume_engine: GameEngine | None = None,
+        high_contrast: bool = False,
     ):
         super().__init__()
+        self.title = t("ui.app.title")
+        self._bindings.bind("ctrl+q", "quit", t("ui.play.quit"), priority=True)
+        self.register_theme(ThemeManager("high_contrast").textual_theme())
+        self.watch(self, "theme", self._update_contrast_class)
+        if high_contrast:
+            self.theme = "high_contrast"
         self.practice_checkpoint = practice_checkpoint
         self._engine = resume_engine
         self._difficulty: str = "normal"
+
+    def _update_contrast_class(self, theme: str) -> None:
+        self.set_class(theme == "high_contrast", "high-contrast")
 
     def on_mount(self) -> None:
         self.push_screen(MainMenuScreen())

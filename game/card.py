@@ -151,7 +151,10 @@ class Card:
     @property
     def display_name(self) -> str:
         """获取显示名称（包含花色和点数）"""
-        return f"{self.name}{self.suit_symbol}{self.number_str}"
+        from i18n import card_name, get_locale
+
+        name = self.name if get_locale() == "zh_CN" else card_name(self.name)
+        return f"{name}{self.suit_symbol}{self.number_str}"
 
     @property
     def short_name(self) -> str:

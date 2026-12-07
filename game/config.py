@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from math import isfinite
 
 
 def _get_env_float(key: str, default: float) -> float:
@@ -174,6 +175,12 @@ class GameConfig:
             )
         if self.ws_max_message_size <= 0:
             errors.append(f"ws_max_message_size must be > 0, got {self.ws_max_message_size}")
+        if not isfinite(self.ws_heartbeat_timeout) or self.ws_heartbeat_timeout <= 0:
+            errors.append(f"ws_heartbeat_timeout must be finite and > 0, got {self.ws_heartbeat_timeout}")
+        if not isfinite(self.ws_rate_limit_window) or self.ws_rate_limit_window <= 0:
+            errors.append(f"ws_rate_limit_window must be finite and > 0, got {self.ws_rate_limit_window}")
+        if self.ws_rate_limit_max_msgs <= 0:
+            errors.append(f"ws_rate_limit_max_msgs must be > 0, got {self.ws_rate_limit_max_msgs}")
 
         # 初始手牌
         if self.initial_hand_size <= 0:

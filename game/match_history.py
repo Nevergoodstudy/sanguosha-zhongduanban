@@ -27,13 +27,14 @@ import os
 import sys
 import time
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from pydantic import JsonValue
+from pydantic import Field, JsonValue, TypeAdapter, ValidationError
+from typing_extensions import NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .engine import GameEngine
@@ -42,6 +43,18 @@ logger = logging.getLogger(__name__)
 
 # 默认存储路径
 _LEGACY_PATH = Path(__file__).parent.parent / "data" / "match_history.json"
+
+
+class MatchEvent(TypedDict):
+    """A rendered match event with optional structured attribution."""
+
+    turn: int
+    phase: str
+    message: str
+    kind: NotRequired[str]
+    source_id: NotRequired[int]
+    target_id: NotRequired[int]
+    damage: NotRequired[int]
 
 
 @dataclass(slots=True)
@@ -57,6 +70,7 @@ class PlayerStat:
     damage_dealt: int = 0
     damage_taken: int = 0
     cards_played: int = 0
+    hero_id: str = ""
 
 
 @dataclass(slots=True)
@@ -64,17 +78,29 @@ class MatchResult:
     """单局游戏结果。"""
 
     match_id: str = ""
-    timestamp: float = field(default_factory=time.time)
+    timestamp: Annotated[float, Field(ge=0, le=253402300799)] = field(default_factory=time.time)
     winner: str = ""  # lord / rebel / spy
     player_count: int = 0
     rounds: int = 0
-    duration_seconds: float = 0.0
+    duration_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.0
     players: list[PlayerStat] = field(default_factory=list)
     mode: str = "standard"  # standard / custom / network
     game_version: str = ""
     game_seed: int | None = None
-    events: list[dict[str, int | str]] = field(default_factory=list)
+    events: list[MatchEvent] = field(default_factory=list)
     actions: list[dict[str, JsonValue]] = field(default_factory=list)
+    metrics_version: int = 0
+    metrics_complete: bool = True
+
+
+@dataclass(slots=True)
+class _HistoryData:
+    matches: list[MatchResult]
+    next_id: int | None = None
+    version: Literal["1.0", "1.1"] | None = None
+
+
+_HISTORY_DATA = TypeAdapter(_HistoryData)
 
 
 class MatchHistory:
@@ -89,42 +115,83 @@ class MatchHistory:
         self._legacy_path = _LEGACY_PATH if path is None else self._path
         self._records: list[MatchResult] = []
         self._next_id: int = 1
-        self._unreadable = False
+        self._pending: dict[str, tuple[MatchResult, bool]] = {}
+        self._cleared = False
 
     @property
     def records(self) -> list[MatchResult]:
         return list(self._records)
 
-    def load(self) -> None:
-        """从文件加载历史记录。"""
-        self._unreadable = False
-        source = self._path if self._path.exists() else self._legacy_path
-        if not source.exists():
-            self._records = []
-            return
+    def load(self, *, raise_on_error: bool = False) -> None:
+        """Refresh the history, optionally propagating read errors to the caller."""
         try:
-            with source.open(encoding="utf-8") as f:
-                data = json.load(f)
-            self._records = []
-            for entry in data.get("matches", []):
-                players = [PlayerStat(**p) for p in entry.pop("players", [])]
-                result = MatchResult(**entry, players=players)
-                self._records.append(result)
-            self._next_id = data.get("next_id", len(self._records) + 1)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
-            logger.warning("无法读取对战历史 %s: %s", source, e)
-            self._records = []
-            self._unreadable = True
+            self._records, self._next_id = self._read()
+        except OSError as error:
+            if raise_on_error:
+                raise
+            logger.warning("无法读取对战历史: %s", error)
+            self._records, self._next_id = [], 1
+        self._pending.clear()
+        self._cleared = False
+
+    def _read(self) -> tuple[list[MatchResult], int]:
+        for source in dict.fromkeys((self._path, self._legacy_path)):
+            try:
+                content = source.read_bytes()
+            except FileNotFoundError:
+                continue
+            break
+        else:
+            return [], 1
+        try:
+            data = _HISTORY_DATA.validate_json(content, strict=True)
+        except ValidationError as error:
+            raise OSError(f"Unreadable match history {source}: invalid format") from error
+        return data.matches, max(1, data.next_id or len(data.matches) + 1)
 
     def save(self) -> None:
         """保存历史记录到文件。"""
-        if self._unreadable:
-            raise OSError(f"Cannot overwrite unreadable match history: {self._path}")
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        # Lock a stable path so replacing the history file never releases the lock.
+        with self._path.with_suffix(self._path.suffix + ".lock").open("a+b") as lock_file:
+            if sys.platform == "win32":
+                import msvcrt
+
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock_file, fcntl.LOCK_EX)
+
+            records, next_id = self._read()
+            if self._cleared:
+                records, next_id = [], 1
+            reserved_ids = {record.match_id for record in records} | {
+                match_id for match_id, (_, generated) in self._pending.items() if not generated
+            }
+            assigned_ids = []
+            for match_id, (result, generated) in self._pending.items():
+                if generated:
+                    match_id, next_id = self._allocate_id(next_id, reserved_ids)
+                    reserved_ids.add(match_id)
+                    assigned_ids.append((result, match_id))
+                    result = replace(result, match_id=match_id)
+                records = [record for record in records if record.match_id != match_id]
+                records.append(result)
+
+            self._write(records, next_id)
+            for result, match_id in assigned_ids:
+                result.match_id = match_id
+            self._records, self._next_id = records, next_id
+            self._pending.clear()
+            self._cleared = False
+
+    def _write(self, records: list[MatchResult], next_id: int) -> None:
         data = {
             "version": "1.1",
-            "next_id": self._next_id,
-            "matches": [asdict(r) for r in self._records],
+            "next_id": next_id,
+            "matches": [asdict(record) for record in records],
         }
         with NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=self._path.parent, delete=False
@@ -132,6 +199,8 @@ class MatchHistory:
             temporary = Path(file.name)
             try:
                 json.dump(data, file, indent=2, ensure_ascii=False)
+                file.flush()
+                os.fsync(file.fileno())
                 file.close()
                 temporary.replace(self._path)
             finally:
@@ -149,8 +218,9 @@ class MatchHistory:
         directory = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
         return directory / "sanguosha" / "match_history.json"
 
-    def latest(self) -> MatchResult | None:
-        self.load()
+    def latest(self, *, raise_on_error: bool = False) -> MatchResult | None:
+        """Return the newest match after refreshing the history from disk."""
+        self.load(raise_on_error=raise_on_error)
         return self._records[-1] if self._records else None
 
     def record(self, result: MatchResult) -> str:
@@ -162,17 +232,22 @@ class MatchHistory:
         Returns:
             分配的 match_id
         """
-        if result.match_id:
-            for index, record in enumerate(self._records):
-                if record.match_id == result.match_id:
-                    self._records.pop(index)
-                    self._records.append(result)
-                    return result.match_id
-        else:
-            result.match_id = f"match_{self._next_id:06d}"
-            self._next_id += 1
+        generated = not result.match_id
+        if generated:
+            result.match_id, self._next_id = self._allocate_id(
+                self._next_id, {record.match_id for record in self._records}
+            )
+        self._records = [record for record in self._records if record.match_id != result.match_id]
         self._records.append(result)
+        previous = self._pending.pop(result.match_id, None)
+        self._pending[result.match_id] = (result, generated or (previous is not None and previous[1]))
         return result.match_id
+
+    @staticmethod
+    def _allocate_id(next_id: int, reserved_ids: set[str]) -> tuple[str, int]:
+        while f"match_{next_id:06d}" in reserved_ids:
+            next_id += 1
+        return f"match_{next_id:06d}", next_id + 1
 
     def get_recent(self, count: int = 10) -> list[MatchResult]:
         """获取最近 N 局记录。"""
@@ -239,6 +314,8 @@ class MatchHistory:
         """清空所有记录。"""
         self._records.clear()
         self._next_id = 1
+        self._pending.clear()
+        self._cleared = True
 
     @staticmethod
     def _player_won(identity: str, winner: str) -> bool:
@@ -259,29 +336,48 @@ def record_completed_match(engine: GameEngine, *, practice: bool) -> tuple[Match
     except PackageNotFoundError:
         game_version = "source"
 
+    players = {
+        player.id: PlayerStat(
+            name=player.name,
+            hero=player.hero.name if player.hero else "",
+            hero_id=player.hero.id if player.hero else "",
+            identity=player.identity.value,
+            is_ai=player.is_ai,
+            survived=player.is_alive,
+        )
+        for player in engine.players
+    }
+    for event in engine.match_events:
+        kind = event.get("kind")
+        source_id = event.get("source_id")
+        target_id = event.get("target_id")
+        if kind == "damage" and target_id is not None and "damage" in event:
+            damage = event["damage"]
+            players[target_id].damage_taken += damage
+            if source_id is not None:
+                players[source_id].damage_dealt += damage
+        if kind == "death" and source_id is not None and source_id != target_id:
+            players[source_id].kills += 1
+    for action in engine.action_log:
+        if action["action_type"] in ("PLAY_CARD", "RESPOND"):
+            players[action["player_id"]].cards_played += 1
+
     result = MatchResult(
         match_id=engine.match_id,
         winner=engine.winner_identity.value if engine.winner_identity else "",
         player_count=len(engine.players),
         rounds=engine.round_count,
-        players=[
-            PlayerStat(
-                name=player.name,
-                hero=player.hero.name if player.hero else "",
-                identity=player.identity.value,
-                is_ai=player.is_ai,
-                survived=player.is_alive,
-            )
-            for player in engine.players
-        ],
+        duration_seconds=engine.match_duration_seconds,
+        players=list(players.values()),
         mode="practice" if practice else "standard",
         game_version=game_version,
         game_seed=engine.game_seed,
         events=list(engine.match_events),
         actions=deepcopy(engine.action_log),
+        metrics_version=1,
+        metrics_complete=engine.match_metrics_complete,
     )
     history = MatchHistory()
-    history.load()
     history.record(result)
     try:
         history.save()

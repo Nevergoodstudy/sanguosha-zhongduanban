@@ -78,3 +78,44 @@ def reset_metrics() -> None:
 def get_raw_metrics() -> dict[str, list[float]]:
     """获取原始指标数据（用于高级分析）。"""
     return _metrics
+
+
+def battle_baseline() -> None:
+    """Measure a repeatable set of eight-seat hard AI matches."""
+    import json
+    import platform
+    import tracemalloc
+
+    from game.engine import GameEngine
+    from game.skill import SkillSystem
+
+    measurements = []
+    logging.disable(logging.CRITICAL)
+    for seed in (42, 43, 44, 45, 46):
+        tracemalloc.start()
+        engine = GameEngine()
+        engine.setup_headless_game(8, "hard", seed=seed)
+        engine.set_skill_system(SkillSystem(engine))
+        started = time.perf_counter()
+        result = engine.run_headless_battle(max_rounds=100)
+        elapsed = time.perf_counter() - started
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        measurements.append({
+            "seed": seed,
+            "rounds": result["rounds"],
+            "finished": result["finished"],
+            "elapsed_ms": round(elapsed * 1000, 1),
+            "peak_traced_bytes": peak,
+        })
+    print(json.dumps({
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "players": 8,
+        "difficulty": "hard",
+        "matches": measurements,
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    battle_baseline()

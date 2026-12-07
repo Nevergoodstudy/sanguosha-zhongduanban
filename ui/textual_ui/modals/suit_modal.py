@@ -12,14 +12,18 @@ from __future__ import annotations
 from typing import Optional
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Container
 from textual.widgets import Button, Static
 
+from i18n import t
 from ui.textual_ui.modals.base import AnimatedModalScreen
 
 
 class SuitSelectModal(AnimatedModalScreen[Optional[str]]):
     """花色选择弹窗 — 四色大按钮"""
+
+    BINDINGS = [Binding("escape", "cancel", show=False)]
 
     DEFAULT_CSS = """
     SuitSelectModal {
@@ -59,13 +63,17 @@ class SuitSelectModal(AnimatedModalScreen[Optional[str]]):
 
     def compose(self) -> ComposeResult:
         with Container(id="suit-container"):
-            yield Static("🎴 选择花色", id="suit-title")
+            yield Static(t("ui.modal.suit"), id="suit-title")
             with Container(classes="suit-grid"):
-                yield Button("♠ 黑桃", id="suit-spade", classes="suit-btn", variant="default")
-                yield Button("♥ 红桃", id="suit-heart", classes="suit-btn", variant="error")
-                yield Button("♣ 梅花", id="suit-club", classes="suit-btn", variant="default")
-                yield Button("♦ 方块", id="suit-diamond", classes="suit-btn", variant="warning")
-            yield Button("❌ 取消", id="btn-cancel-suit", variant="error")
+                yield Button(t("ui.modal.suit_spade"), id="suit-spade", classes="suit-btn", variant="default")
+                yield Button(t("ui.modal.suit_heart"), id="suit-heart", classes="suit-btn", variant="error")
+                yield Button(t("ui.modal.suit_club"), id="suit-club", classes="suit-btn", variant="default")
+                yield Button(t("ui.modal.suit_diamond"), id="suit-diamond", classes="suit-btn", variant="warning")
+            yield Button(t("ui.modal.cancel"), id="btn-cancel-suit", variant="error")
+
+    def action_cancel(self) -> None:
+        """Dismiss without choosing a suit."""
+        self.dismiss(None)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         btn_id = event.button.id or ""

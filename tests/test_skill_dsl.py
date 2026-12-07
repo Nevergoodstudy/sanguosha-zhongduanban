@@ -88,6 +88,51 @@ class TestSkillInterpreter:
         assert result is True
         assert len(player.hand) == initial + 2
 
+    def test_unpayable_combined_cost_changes_neither_cards_nor_hp(self, engine):
+        player = engine.players[0]
+        interpreter = SkillInterpreter(engine)
+        hand = player.hand.copy()
+        hp = player.hp
+        discard_pile = engine.deck.discard_pile.copy()
+        dsl = SkillDsl.from_dict({
+            "cost": [{"discard": {"count": 1}}, {"lose_hp": hp}],
+            "steps": [{"draw": 1}],
+        })
+
+        assert not interpreter.execute(dsl, player, "Combined cost")
+        assert player.hand == hand
+        assert engine.deck.discard_pile == discard_pile
+        assert player.hp == hp
+
+    def test_combined_discard_charges_two_distinct_cards(self, engine):
+        player = engine.players[0]
+        interpreter = SkillInterpreter(engine)
+        first, second, *_ = player.hand
+        dsl = SkillDsl.from_dict({
+            "cost": [{"discard": {"count": 1}}, {"discard": {"count": 1}}],
+            "steps": [{"draw": 1}],
+        })
+        initial_count = player.hand_count
+
+        assert not interpreter.execute(dsl, player, "Discard", cards=[first, first])
+        assert player.hand_count == initial_count
+        assert interpreter.execute(dsl, player, "Discard", cards=[first, second])
+        assert player.hand_count == initial_count - 1
+        assert engine.deck.discard_pile[-2:] == [first, second]
+
+    def test_combined_discard_accepts_two_copies_of_a_deck_card(self, engine):
+        player = engine.players[0]
+        card = player.hand[0]
+        player.draw_cards([card])
+        dsl = SkillDsl.from_dict({
+            "cost": [{"discard": {"count": 1}}, {"discard": {"count": 1}}],
+            "steps": [{"draw": 1}],
+        })
+
+        assert SkillInterpreter(engine).execute(dsl, player, "Discard", cards=[card, card])
+        assert all(held is not card for held in player.hand)
+        assert engine.deck.discard_pile[-2:] == [card, card]
+
     def test_heal_step(self, engine):
         """测试 heal 步骤"""
         interp = SkillInterpreter(engine)
@@ -237,6 +282,18 @@ class TestDataDrivenHero:
         result = ss._interpreter.execute(custom_dsl, player, "自定义技能")
         assert result is True
         assert len(player.hand) == initial + 3
+
+    def test_builtin_skill_logs_use_current_language(self, engine, request):
+        from i18n import get_locale, set_locale, t
+
+        request.addfinalizer(lambda locale=get_locale(): set_locale(locale))
+        set_locale("en_US")
+        player, source = engine.players[:2]
+        dsl = engine.skill_system.get_dsl("fankui")
+        assert engine.skill_system._interpreter.execute(dsl, player, "Retaliation", source=source)
+        assert engine.match_events[-1]["message"] == t(
+            "skill_dsl.take_card", player=player.name, skill="Retaliation", source=source.name,
+        )
 
     def test_xushu_dsl_loaded(self, engine):
         """徐庶的 DSL 技能已加载"""

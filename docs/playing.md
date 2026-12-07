@@ -8,7 +8,7 @@
 2. 按手牌上标出的数字选择「杀」，在目标弹窗选择甘宁并确认。观察战斗记录里的「闪」响应。
 3. 按 `E` 结束出牌。弃牌弹窗会提示要选几张。用 `Tab` 切换卡牌，按 `Enter` 切换所选状态，再移动到确认按钮完成弃牌。
 4. 对手出「杀」时，可选择打出「闪」。自己的回合继续按手牌上显示的数字出牌。
-5. 结算后选择「最近战报」查看事件，或选择「再来一局」。
+5. 结算后选择「本局战报」查看事件，或选择「再来一局」。
 
 ## 身份局
 
@@ -23,20 +23,38 @@
 
 手牌区显示花色、点数和数字快捷键。部分牌需要目标，距离和装备会影响可选对象。「闪」在响应时使用。结束出牌后，手牌超过体力值时需要弃牌。
 
+主公身份公开。AI 会根据公开状态和行为判断攻击目标，未知身份也可能被选为目标。
+
 出牌阶段用 Tab 移到「技能」按钮，按 Enter 发动当前可用的主动技能。按弹窗提示选择手牌或目标，按 Esc 可在提交前取消。
+
+## 键盘与终端显示
+
+直接运行 `sanguosha` 需要可接收按键和显示界面的交互式终端。没有终端时可用 `sanguosha --help` 查看命令行模式。
+
+对局中按 `S` 依次查看其他席位。终端会将焦点席位滚入视野，自身的武将、体力和身份显示在右侧。按 `Tab` 或 `Shift+Tab` 在手牌、操作和可滚动区域之间移动，按 `Enter` 操作，按 `H` 查看规则。
+
+用 `--lang en_US` 进入英文界面，用 `--high-contrast` 启用高对比主题。两个参数可同时使用。
+
+```sh
+sanguosha --lang en_US --high-contrast
+```
 
 ## 查看和导出战报
 
-最近战报会在结算后保存，随后可以从主菜单打开。macOS 默认保存在 `~/Library/Application Support/Sanguosha/match_history.json`。可以直接从已安装的入口导出。
+战报会在结算后保存。从主菜单进入「历史战报」，用方向键选择一局，按 Enter 打开。macOS 默认保存在 `~/Library/Application Support/Sanguosha/match_history.json`。可以直接从已安装的入口导出最近一局。
 
-新战报的 `events` 保存战斗记录，`actions` 保存成功提交的动作及其顺序。可用 `match_id` 对照同一局的独立动作日志或练习续局文件。
+新战报记录对局用时、成功使用或响应的出牌数、实际结算的伤害和击杀数。`events` 保存战斗记录，`actions` 保存成功提交的动作及其顺序。可用 `match_id` 对照同一局的动作日志或续局文件。
+
+历史文件不可读时，主菜单会显示错误，CLI 会把错误写到标准错误并返回退出码 1。原始文件保留在报错所示的位置，方便备份和恢复。
 
 ```sh
 sanguosha --latest-report > report.json
 sanguosha --replay report.json --step
 ```
 
-## 保存与恢复练习局
+## 保存与恢复本地对局
+
+身份局会在每回合开始前自动保存。重新启动游戏后，从主菜单选择「继续身份局」可恢复最近一份可用的存档。退出时尚未打完的回合会重新开始。每局使用自己的存档，结算并成功保存战报后移除对应的续局文件。
 
 启动时指定练习局存档，进入练习后会在每回合开始前保存。退出后用同一个文件恢复，退出时尚未打完的回合会重新开始。结算并成功保存战报后会移除这份续局存档。
 
@@ -44,6 +62,10 @@ sanguosha --replay report.json --step
 sanguosha --practice-save practice.json
 sanguosha --resume-practice practice.json
 ```
+
+## 本地技能扩展
+
+将自定义 JSON 文件放在 `SANGUOSHA_SKILL_DIR` 指定的目录中。为已有武将添加主动技能时，提供唯一技能 ID、`hero_id`、`name`、`description` 和 `steps`。可用操作为摸牌、回复自己的体力和记录战斗日志，`limit` 可设定每回合次数。游戏会跳过无效定义和同名冲突。继续对局时需要使用创建存档时的同一组技能文件。
 
 ## 局域网内测
 
@@ -70,3 +92,11 @@ sanguosha --connect 127.0.0.1:8765 --name 玩家二
 | `quit` | 退出客户端 |
 
 联验断线恢复时，等客户端出现本次出牌提示后短暂断开该设备的网络，保持游戏进程和房主服务器运行。恢复网络后，客户端会尝试自动重连。检查房间、手牌和当前出牌提示是否恢复，再继续对局并核对两端的结算。当前已验证本机双客户端及 Mac 至 Linux 容器连接。[验收范围](research/phase-1-3-candidate.md#阶段-3--受控-lan)
+
+### 用 Docker 启动房主
+
+在项目目录运行 `docker compose up --build -d`。默认从宿主机连接 `127.0.0.1:8765`，容器已开启 `--lan-preview`。用 `docker compose ps` 查看健康状态。
+
+跨设备内测时，在启动 Compose 前把 `SANGUOSHA_HOST_BIND` 设为宿主机的局域网地址。用 `SANGUOSHA_HOST_PORT` 修改宿主机端口，或用 `SANGUOSHA_WS_PORT` 修改容器监听端口。Compose 默认允许 50 个同时连接，每个来源 IP 最多 5 个，可用 `SANGUOSHA_WS_MAX_CONN` 和 `SANGUOSHA_WS_MAX_CONN_PER_IP` 覆盖。
+
+服务端启用 TLS 后，客户端直接使用 `sanguosha --connect wss://主机名:端口 --name 玩家一`。客户端会校验 TLS 证书和主机名。[TLS 配置](tls_setup.md)

@@ -1,9 +1,7 @@
 # ============================================================
 # 三国杀终端版 — Docker Compose 配置
 # ============================================================
-# 用法:
-#   开发模式:  docker compose up
-#   生产模式:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# 用法: docker compose up --build
 # ============================================================
 
 services:
@@ -13,11 +11,12 @@ services:
       dockerfile: Dockerfile
     container_name: sanguosha-server
     ports:
-      - "8765:8765"
+      - "${SANGUOSHA_HOST_BIND:-127.0.0.1}:${SANGUOSHA_HOST_PORT:-8765}:${SANGUOSHA_WS_PORT:-8765}"
     environment:
-      - SANGUOSHA_LOG_LEVEL=INFO
-      - SANGUOSHA_MAX_CONNECTIONS=50
-      - SANGUOSHA_MAX_IP_CONNECTIONS=5
+      SANGUOSHA_LOG_LEVEL: "${SANGUOSHA_LOG_LEVEL:-INFO}"
+      SANGUOSHA_WS_PORT: "${SANGUOSHA_WS_PORT:-8765}"
+      SANGUOSHA_WS_MAX_CONN: "${SANGUOSHA_WS_MAX_CONN:-50}"
+      SANGUOSHA_WS_MAX_CONN_PER_IP: "${SANGUOSHA_WS_MAX_CONN_PER_IP:-5}"
     volumes:
       - game-logs:/app/logs
       - game-saves:/app/saves

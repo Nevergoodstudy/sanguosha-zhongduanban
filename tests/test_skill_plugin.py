@@ -199,6 +199,30 @@ class TestPluginValidation:
         errors = loader.get_errors()
         assert any("JSON 对象" in e.error for e in errors)
 
+    def test_enabled_pack_adds_an_active_skill_to_a_playable_hero(self, tmp_path, monkeypatch):
+        from game.engine import GameEngine
+        from game.enums import GamePhase
+        from game.skill import SkillSystem
+
+        pack = {"focus": {
+            "hero_id": "liubei", "name": "Focus", "description": "Draw one card.",
+            "trigger": "active", "phase": "play", "limit": 1, "steps": [{"draw": 1}],
+        }}
+        (tmp_path / "bad.json").write_text('{"_meta":[]}', encoding="utf-8")
+        (tmp_path / "test.json").write_text(json.dumps(pack), encoding="utf-8")
+        monkeypatch.setenv("SANGUOSHA_SKILL_DIR", str(tmp_path))
+        engine = GameEngine()
+        engine.setup_game(2, seed=42)
+        engine.set_skill_system(SkillSystem(engine))
+        engine.choose_heroes({0: "liubei", 1: "ganning"})
+        engine.start_game()
+        player = engine.current_player
+        engine.phase = GamePhase.PLAY
+        cards_before = player.hand_count
+        assert engine.use_active_skill("focus", player)
+        assert player.hand_count == cards_before + 1
+        assert not engine.use_active_skill("focus", player)
+
 
 class TestMultiplePlugins:
     """多插件交互测试。"""

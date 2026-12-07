@@ -80,7 +80,7 @@ class TargetSelectModal(AnimatedModalScreen[Optional[int]]):
         with Container(id="target-container"):
             yield Static(self._prompt, id="target-title", markup=False)
             for i, t in enumerate(self._targets):
-                hero_name = t.hero.name if t.hero else "?"
+                hero_name = t.hero.display_name if t.hero else "?"
                 hp_bar = "●" * t.hp + "○" * (t.max_hp - t.hp)
                 # 身份信息（主公公开）
                 identity_str = ""

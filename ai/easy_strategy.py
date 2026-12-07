@@ -58,7 +58,7 @@ class EasyStrategy:
         """简单模式：有杀且是敌人就继续"""
         sha_count = len(player.get_cards_by_name(CardName.SHA))
         if sha_count > 1:
-            return is_enemy(player, target)
+            return is_enemy(player, target, engine=engine)
         return False
 
     # ==================== 内部方法 ====================

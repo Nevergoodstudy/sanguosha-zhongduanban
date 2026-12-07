@@ -71,6 +71,12 @@ def apply_migrations(data: dict[str, Any]) -> dict[str, Any]:
         ValueError: 无可用迁移路径或存档版本高于当前版本
     """
     schema = data.get("schema_version", 1)
+    if type(schema) is not int or schema < 1:
+        raise ValueError("Invalid save schema version")
+    for key in ("players", "action_log"):
+        entries = data.get(key, [])
+        if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+            raise ValueError(f"{key} must be a list of objects")
 
     if schema > SCHEMA_VERSION:
         raise ValueError(
@@ -86,6 +92,13 @@ def apply_migrations(data: dict[str, Any]) -> dict[str, Any]:
         schema = target
 
     return data
+
+
+def parse_save_data(data: object) -> dict[str, Any]:
+    """Identify and migrate a legacy game save loaded from JSON."""
+    if not isinstance(data, dict) or not {"save_version", "schema_version", "action_log"} & data.keys():
+        raise ValueError("Expected a match report, a game save or a gzip replay")
+    return apply_migrations(data)
 
 
 # ==================== 序列化 ====================
@@ -220,9 +233,7 @@ def load_game(filepath: str) -> dict[str, Any]:
         data = json.load(f)
 
     # Schema 迁移
-    data = apply_migrations(data)
-
-    return data
+    return parse_save_data(data)
 
 
 def list_saves(save_dir: str = SAVE_DIR) -> list[dict[str, Any]]:

@@ -12,7 +12,8 @@ from textual.message import Message
 from textual.reactive import reactive
 from textual.widgets import Static
 
-from i18n import card_name
+from game.card import CardName
+from i18n import card_name, get_locale, t
 
 if TYPE_CHECKING:
     pass
@@ -56,12 +57,7 @@ CARD_EFFECT_DESC = {
     "酒": "下一张杀伤害+1，濒死时可当桃使用",
     # 武器
     "青龙偃月刀": "攻击范围3，杀被闪时可再出一张杀",
-    "丈八蛇矛": "攻击范围3，可弃两张手牌当杀使用",
     "诸葛连弩": "攻击范围1，杀无次数限制",
-    "贯石斧": "攻击范围3，杀被闪时可弃两张牌强制命中",
-    "麒麟弓": "攻击范围5，杀命中时可弃目标一匹马",
-    "方天画戟": "攻击范围4，杀打出最后一张手牌时可额外指定2个目标",
-    "寒冰剑": "攻击范围2，杀命中可选择弃置目标两张牌代替伤害",
     "古锤刀": "攻击范围2，目标无手牌时杀+1伤害",
     "朱雀羽扇": "攻击范围4，可将普通杀当火杀使用",
     # 防具
@@ -69,6 +65,11 @@ CARD_EFFECT_DESC = {
     "仁王盾": "黑色杀无效",
     "藤甲": "普通杀和南蛮万箭无效，但受到火焰伤害+1",
     "白银狮子": "失去装备时回复1点体力，受到伤害时最多减到1点",
+}
+
+
+_RANGE_ONLY_WEAPONS = {
+    CardName.ZHANGBA, CardName.GUANSHI, CardName.QILIN, CardName.FANGTAN, CardName.HANBING,
 }
 
 
@@ -142,26 +143,19 @@ class CardWidget(Static, can_focus=True):
         number = c.number_str if hasattr(c, "number_str") else "?"
         parts = [f"【{card_name(c.name)}】 {suit_icon}{number}"]
         # 卡类类型
-        type_map = {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌"}
-        if hasattr(c, "card_type"):
-            type_val = getattr(c.card_type, "value", "")
-            parts.append(type_map.get(type_val, type_val))
+        parts.append(t(f"ui.card.type.{c.card_type.value}"))
         # 效果描述
-        name_str = str(c.name) if hasattr(c, "name") else ""
-        effect = CARD_EFFECT_DESC.get(name_str, "")
+        effect = t("ui.card.range_only") if c.name in _RANGE_ONLY_WEAPONS else ""
+        if not effect and get_locale() == "zh_CN":
+            effect = CARD_EFFECT_DESC.get(c.name, c.description)
         if effect:
-            parts.append("━━━")
             parts.append(effect)
-        elif hasattr(c, "description") and c.description:
-            parts.append("━━━")
-            parts.append(c.description)
         # 武器攻击范围
         if hasattr(c, "range") and c.range > 1:
-            parts.append(f"攻击范围: {c.range}")
+            parts.append(t("ui.card.range", range=c.range))
         # 坐骑距离修正
         if hasattr(c, "distance_modifier") and c.distance_modifier != 0:
-            sign = "+" if c.distance_modifier > 0 else ""
-            parts.append(f"距离修正: {sign}{c.distance_modifier}")
+            parts.append(t("ui.card.distance", distance=c.distance_modifier))
         return "\n".join(parts)
 
     def render(self) -> str:

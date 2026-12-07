@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from i18n import card_name
 from i18n import t as _t
 
 from .card import CardName
@@ -51,14 +52,15 @@ class EquipmentSystem:
         old_equipment = player.equip_card(card)
         ctx.log_event(
             "equip",
-            _t("equipment.equipped", name=player.name, card=card.name),
+            _t("equipment.equipped", name=player.name, card=card_name(card.name)),
             source=player,
             card=card,
         )
 
         if old_equipment:
-            ctx.log_event("equip", _t("equipment.replaced", card=old_equipment.name))
+            ctx.log_event("equip", _t("equipment.replaced", card=card_name(old_equipment.name)))
             ctx.deck.discard([old_equipment])
+            self._apply_unequip_effect(player, old_equipment)
 
         # 装备后事件
         ctx.event_bus.emit(
@@ -75,19 +77,18 @@ class EquipmentSystem:
 
         白银狮子: 失去此装备时回复 1 点体力。
         """
-        ctx = self.ctx
-        card_name = card.name
-
         # 从装备区移除
         for slot in EquipmentSlot:
             if player.equipment.get_card_by_slot(slot) == card:
                 player.equipment.unequip(slot)
                 break
 
-        # 白银狮子效果
-        if card_name == CardName.BAIYINSHIZI and player.is_alive and player.hp < player.max_hp:
+        self._apply_unequip_effect(player, card)
+
+    def _apply_unequip_effect(self, player: Player, card: Card) -> None:
+        if card.name == CardName.BAIYINSHIZI and player.is_alive and player.hp < player.max_hp:
             player.heal(1)
-            ctx.log_event(
+            self.ctx.log_event(
                 "equipment",
                 _t(
                     "equipment.baiyinshizi_heal",
