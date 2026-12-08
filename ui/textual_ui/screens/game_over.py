@@ -14,6 +14,7 @@ from textual.widgets import Button, OptionList, Static
 from game.match_history import MatchResult
 from i18n import hero_name, identity_name
 from i18n import t as _t
+from ui.textual_ui.motion import fade_in, pulse_background
 
 
 def _history_date(timestamp: float) -> str:
@@ -36,9 +37,12 @@ class GameOverScreen(Screen):
     #gameover-box {
         width: 50;
         height: auto;
-        border: double red;
+        border: double $primary;
+        background: $surface;
         padding: 2;
     }
+    #gameover-box.victory { border: double $success; }
+    #gameover-box.defeat { border: double $error; }
     #result-text {
         text-align: center;
         text-style: bold;
@@ -60,7 +64,7 @@ class GameOverScreen(Screen):
     def compose(self) -> ComposeResult:
         icon = _t("ui.result.win" if self._is_victory else "ui.result.loss")
         color = "green" if self._is_victory else "red"
-        with Container(id="gameover-box"):
+        with Container(id="gameover-box", classes="victory" if self._is_victory else "defeat"):
             yield Static(f"[bold {color}]{icon}[/bold {color}]", id="result-text")
             yield Static(self._message, markup=False)
             if self.report:
@@ -71,6 +75,12 @@ class GameOverScreen(Screen):
             yield Button(_t("ui.result.menu"), id="btn-back", variant="primary")
             yield Button(_t("ui.menu.quit"), id="btn-quit", variant="error")
 
+    def on_mount(self) -> None:
+        """Reveal the result and briefly highlight the outcome."""
+        panel = self.query_one("#gameover-box")
+        fade_in(panel)
+        pulse_background(panel, "success" if self._is_victory else "error", duration=0.75)
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn-report":
             self.app.push_screen(MatchReportScreen(self.report))
@@ -80,6 +90,11 @@ class GameOverScreen(Screen):
                 from .hero_select import HeroSelectScreen
 
                 self.app.switch_screen(HeroSelectScreen(2, "easy", practice=True))
+                return
+            if self.report and self.report.mode == "siege":
+                from .hero_select import HeroSelectScreen
+
+                self.app.switch_screen(HeroSelectScreen(3, "normal", siege_challenge=True))
                 return
             from .game_setup import GameSetupScreen
 
@@ -138,6 +153,10 @@ class MatchHistoryScreen(Screen):
             if not self.reports:
                 yield Static(_t("ui.report.empty"))
             yield Button(_t("ui.report.back"), id="btn-history-back", variant="primary")
+
+    def on_mount(self) -> None:
+        """Reveal the history panel, including its empty state."""
+        fade_in(self.query_one("#history-box"))
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         """Open the selected report."""
@@ -203,6 +222,10 @@ class MatchReportScreen(Screen):
             if not report:
                 yield Static(_t("ui.report.empty"))
             yield Button(_t("ui.report.back"), id="btn-report-back", variant="primary")
+
+    def on_mount(self) -> None:
+        """Reveal the report panel on entry."""
+        fade_in(self.query_one("#report-box"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.action_close_report()

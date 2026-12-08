@@ -52,7 +52,6 @@ def build(
         "--collect-submodules=game",
         "--collect-submodules=ai",
         "--collect-submodules=ui",
-        "--collect-submodules=net",
         "--collect-submodules=i18n",
         "--collect-submodules=tools",
         "--collect-submodules=rich",

@@ -16,6 +16,7 @@ from textual.timer import Timer
 from textual.widgets import Static
 
 from i18n import card_name, get_locale, kingdom_name, t
+from ui.textual_ui.motion import allows_effects
 
 if TYPE_CHECKING:
     pass
@@ -75,9 +76,10 @@ class PlayerPanel(Static, can_focus=True):
             self.index = index
             self.player = player
 
-    def __init__(self, player, index: int = -1, **kwargs):
+    def __init__(self, player, index: int = -1, *, reveal_identity: bool = False, **kwargs):
         super().__init__(**kwargs)
         self._player = player
+        self._reveal_identity = reveal_identity
         self.player_index = index
         self._distance: int = -1  # 与人类玩家的距离
         self._in_range: bool = False  # 是否在攻击范围内
@@ -113,6 +115,8 @@ class PlayerPanel(Static, can_focus=True):
                 identity_str = f"[bold]{p.identity.chinese_name}[/bold]"
             elif not p.is_alive:
                 identity_str = f"[dim]({p.identity.chinese_name})[/dim]"
+            elif self._reveal_identity:
+                identity_str = p.identity.chinese_name
             else:
                 identity_str = t("ui.play.hidden_role")
 
@@ -201,7 +205,7 @@ class PlayerPanel(Static, can_focus=True):
         if player.is_dying:
             self.add_class("dying")
         # P2-1: HP 变化动画反馈
-        if new_hp != old_hp and player.is_alive and not self.app.has_class("high-contrast"):
+        if new_hp != old_hp and player.is_alive and allows_effects(self):
             css_cls = "pulse-damage" if new_hp < old_hp else "pulse-heal"
             self.add_class(css_cls)
             self.styles.animate(
@@ -285,7 +289,10 @@ class PlayerPanel(Static, can_focus=True):
         if self._pulse_timer is not None:
             self._pulse_timer.stop()
             self._pulse_timer = None
-        self.styles.animate("opacity", value=1.0, duration=0.2)
+        if allows_effects(self):
+            self.styles.animate("opacity", value=1.0, duration=0.2)
+        else:
+            self.styles.opacity = 1.0
 
     def _pulse_tick(self) -> None:
         """呼吸脉冲 tick: opacity 在 0.6 和 1.0 之间交替"""

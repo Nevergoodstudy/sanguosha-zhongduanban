@@ -110,7 +110,6 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             python tools/macos_smoke.py "dist/$ARTIFACT"
           fi
-          python tools/lan_cli_smoke.py "dist/$ARTIFACT"
 
       - name: Record checksum and source revision
         shell: bash

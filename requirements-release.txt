@@ -21,4 +21,3 @@ setuptools==84.2.1
 textual==8.2.8
 typing-extensions==4.16.0
 typing-inspection==0.4.5
-websockets==17.4

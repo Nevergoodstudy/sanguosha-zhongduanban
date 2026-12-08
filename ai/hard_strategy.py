@@ -157,7 +157,7 @@ class IdentityPredictor:
         Returns:
             各身份的概率字典
         """
-        identity = visible_identity(self.owner, target)
+        identity = visible_identity(self.owner, target, engine=engine)
         if identity is not None:
             return {role.value: float(role == identity) for role in Identity}
 
@@ -287,7 +287,7 @@ class HardStrategy:
 
             power = self.threat_evaluator.calculate_player_power(p, engine)
 
-            identity = visible_identity(player, p)
+            identity = visible_identity(player, p, engine=engine)
             if identity == Identity.LORD:
                 lord_score += power * 1.5
                 lord_alive = True

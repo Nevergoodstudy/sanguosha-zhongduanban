@@ -31,7 +31,7 @@ from uuid import uuid4
 logger = logging.getLogger(__name__)
 
 from .card import Card, CardName, CardSubtype, CardType, Deck
-from .constants import IdentityConfig, SkillId
+from .constants import SIEGE_OPENING_HAND_SIZE, SIEGE_ROUND_LIMIT, IdentityConfig, SkillId
 from .events import EventBus, EventType, GameEvent
 from .hero import HeroRepository, Kingdom
 from .player import Identity, Player
@@ -136,6 +136,7 @@ class GameEngine:
         self.state: GameState = GameState.NOT_STARTED
         self.phase: GamePhase = GamePhase.PREPARE
         self.round_count: int = 0
+        self.siege_challenge = False
         self.match_id = uuid4().hex
         self.winner_identity: Identity | None = None
         self._match_started_at: float | None = None
@@ -460,6 +461,7 @@ class GameEngine:
         self.match_events.clear()
         self.round_count = 0
         self._role_preference = role_preference
+        self.siege_challenge = False
 
         # 创建玩家
         self.players.clear()
@@ -488,6 +490,13 @@ class GameEngine:
         from i18n import t as _t
 
         self.log_event("game_setup", _t("game.setup_complete", count=player_count))
+
+    def setup_siege_challenge(self, *, seed: int | None = None) -> None:
+        """Prepare one player and two allied opponents with public identities."""
+        self.setup_game(3, seed=seed)
+        self.siege_challenge = True
+        for opponent in self.players[1:]:
+            opponent.identity = Identity.REBEL
 
     def _assign_identities(self) -> None:
         """分配身份（支持2-8人）- 使用 IdentityConfig (SSOT)"""
@@ -589,9 +598,11 @@ class GameEngine:
             if player.hero is None:
                 raise RuntimeError(_t("error.no_hero", player=player.name))
 
-        # 发初始手牌（每人4张）
         for player in self.players:
-            cards = self.deck.draw(4)
+            hand_size = 4
+            if self.siege_challenge and player is self.human_player:
+                hand_size = SIEGE_OPENING_HAND_SIZE
+            cards = self.deck.draw(hand_size)
             player.draw_cards(cards)
             self.log_event(
                 "draw_cards", _t("game.draw_cards", player=player.name, count=len(cards))
@@ -771,6 +782,14 @@ class GameEngine:
 
         # 如果回到主公，回合数+1
         if self.current_player_index == self.lord_player_index:
+            if self.siege_challenge and self.round_count >= SIEGE_ROUND_LIMIT:
+                from i18n import t as _t
+
+                self.winner_identity = Identity.REBEL
+                self.state = GameState.FINISHED
+                self._finish_match_timing()
+                self.log_event("game_over", _t("game.siege.round_limit", limit=SIEGE_ROUND_LIMIT))
+                return
             self.round_count += 1
 
     # ==================== 卡牌使用 ====================
@@ -1143,12 +1162,10 @@ class GameEngine:
                 self.log_event("game_over", _t("game.over_spy_wins"))
                 return True
             else:
-                from i18n import t as _t
-
                 self.winner_identity = Identity.REBEL
                 self.state = GameState.FINISHED
                 self._finish_match_timing()
-                self.log_event("game_over", _t("game.over_rebel_wins"))
+                self.log_event("game_over", self.get_winner_message())
                 return True
 
         # 检查反贼和内奸是否全部死亡
@@ -1159,9 +1176,7 @@ class GameEngine:
             self.winner_identity = Identity.LORD
             self.state = GameState.FINISHED
             self._finish_match_timing()
-            from i18n import t as _t
-
-            self.log_event("game_over", _t("game.over_lord_wins"))
+            self.log_event("game_over", self.get_winner_message())
             return True
 
         return False
@@ -1174,6 +1189,12 @@ class GameEngine:
         """获取胜利消息"""
         from i18n import t as _t
 
+        if self.siege_challenge and self.winner_identity == Identity.LORD:
+            return _t("game.siege.win")
+        if self.siege_challenge and self.winner_identity == Identity.REBEL:
+            if self.human_player is not None and self.human_player.is_alive:
+                return _t("game.siege.round_limit", limit=SIEGE_ROUND_LIMIT)
+            return _t("game.siege.defeat")
         if self.winner_identity == Identity.LORD:
             return _t("game.over_lord_wins")
         elif self.winner_identity == Identity.REBEL:
@@ -1214,6 +1235,7 @@ class GameEngine:
         self.round_count = 0
         from i18n import t as _t
 
+        self.siege_challenge = False
         self.log_event("system", _t("game.random_seed", seed=seed))
 
         # 初始化动作日志（用于回放）

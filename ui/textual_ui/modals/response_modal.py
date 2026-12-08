@@ -129,7 +129,6 @@ class ResponseModalBase(AnimatedModalScreen[bool]):
                 yield Button(_t("ui.modal.pass"), id="btn-reject", variant="error")
 
     def on_mount(self) -> None:
-        super().on_mount()  # 淡入动画
         if self.countdown_seconds > 0:
             self._countdown_timer = self.set_interval(1.0, self._tick)
 

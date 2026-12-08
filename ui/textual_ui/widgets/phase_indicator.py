@@ -34,6 +34,7 @@ class PhaseIndicator(Static):
 
     current_phase = reactive("prepare")
     round_count = reactive(0)
+    round_limit = reactive(0)
     deck_count = reactive(0)
     discard_count = reactive(0)
     current_player_name = reactive("")
@@ -50,7 +51,9 @@ class PhaseIndicator(Static):
 
         # 右侧额外信息
         info_parts = []
-        if self.round_count > 0:
+        if self.round_limit:
+            info_parts.append(t("ui.siege.round", count=self.round_count, limit=self.round_limit))
+        elif self.round_count > 0:
             info_parts.append(t("ui.phase.round", count=self.round_count))
         if self.deck_count >= 0:
             info_parts.append(t("ui.phase.deck", count=self.deck_count))
@@ -73,9 +76,11 @@ class PhaseIndicator(Static):
         deck_count: int = 0,
         discard_count: int = 0,
         player_name: str = "",
+        round_limit: int = 0,
     ) -> None:
         """更新额外信息"""
         self.round_count = round_count
+        self.round_limit = round_limit
         self.deck_count = deck_count
         self.discard_count = discard_count
         self.current_player_name = player_name

@@ -36,8 +36,12 @@ class AIStrategy(Protocol):
 # ==================== 共享工具函数 ====================
 
 
-def visible_identity(player: Player, target: Player) -> Identity | None:
+def visible_identity(
+    player: Player, target: Player, *, engine: GameEngine | None = None
+) -> Identity | None:
     """Return the observer's own role, the lord's role, or a revealed role."""
+    if engine is not None and engine.siege_challenge:
+        return target.identity
     if target is player or not target.is_alive or target.identity == Identity.LORD:
         return target.identity
     return None
@@ -48,7 +52,7 @@ def is_enemy(player: Player, target: Player, *, engine: GameEngine | None = None
     if target is player:
         return False
     my_identity = player.identity
-    target_identity = visible_identity(player, target)
+    target_identity = visible_identity(player, target, engine=engine)
 
     if target_identity is None:
         return True

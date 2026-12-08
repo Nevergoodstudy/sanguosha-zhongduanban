@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.containers import Container
-from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from game.win_checker import get_identity_win_condition
 from i18n import t
+from ui.textual_ui.modals.base import AnimatedModalScreen
 
 # 身份颜色
 _IDENTITY_COLORS = {
@@ -23,7 +23,7 @@ _IDENTITY_COLORS = {
 }
 
 
-class IdentityRevealModal(ModalScreen[bool]):
+class IdentityRevealModal(AnimatedModalScreen[bool]):
     """身份揭示模态窗口"""
 
     CSS = """

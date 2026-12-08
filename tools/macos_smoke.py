@@ -17,6 +17,7 @@ import termios
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal
 
 from i18n import card_name, set_locale, t
 
@@ -48,24 +49,32 @@ def press(terminal: int, *keys: bytes) -> None:
         time.sleep(0.08)
 
 
-def play(terminal: int, *, practice: bool, started: float) -> None:
-    """Drive a classic start or a complete practice match by keyboard."""
+def play(terminal: int, *, mode: Literal["classic", "practice", "siege"], started: float) -> None:
+    """Drive the selected offline flow by keyboard."""
     output = bytearray()
     play_hint = t("ui.play.play_hint")
     target_prompt = t("ui.modal.target_for", card=card_name("sha"))
     expect(terminal, output, t("ui.menu.start").split(" ", 1)[1])
     print(f"Startup to main menu: {(time.monotonic() - started) * 1000:.1f} ms", flush=True)
-    if not practice:
+    if mode == "classic":
         press(terminal, b"\r")
         expect(terminal, output, t("ui.setup.start").split(" ", 1)[1])
         press(terminal, b"\x1b[Z", b"\r")  # Start Game follows the last setup setting.
-        expect(terminal, output, t("ui.hero.lord"))
-        os.write(terminal, b"\r")
+        expect(terminal, output, t("ui.hero.keys"))
+        press(terminal, b"2")
         expect(terminal, output, play_hint)
         press(terminal, b"q")
         return
 
-    press(terminal, b"\t", b"\r")
+    if mode == "siege":
+        press(terminal, b"4")
+        expect(terminal, output, t("ui.hero.keys"))
+        press(terminal, b"\x1b[B", b"\x1b[A", b"\r")
+        expect(terminal, output, play_hint)
+        press(terminal, b"q")
+        return
+
+    press(terminal, b"\x1b[B", b"\r")
     expect(terminal, output, t("ui.hero.practice"))
     os.write(terminal, b"\r")
     expect(terminal, output, play_hint)
@@ -101,10 +110,12 @@ def play(terminal: int, *, practice: bool, started: float) -> None:
     os.write(terminal, b"\x11")  # Ctrl+Q
 
 
-def smoke(binary: Path, *, practice: bool, columns: int, rows: int, locale: str) -> None:
+def smoke(
+    binary: Path, *, mode: Literal["classic", "practice", "siege"], columns: int, rows: int, locale: str
+) -> None:
     """Run the executable and verify its result from a separate directory."""
     set_locale(locale)
-    print(f"Running {'practice' if practice else 'classic'} at {columns}×{rows} ({locale})", flush=True)
+    print(f"Running {mode} at {columns}×{rows} ({locale})", flush=True)
     with TemporaryDirectory(prefix="sanguosha-smoke-") as run_dir:
         terminal, tty = pty.openpty()
         try:
@@ -126,7 +137,7 @@ def smoke(binary: Path, *, practice: bool, columns: int, rows: int, locale: str)
                 start_new_session=True,
             ) as game:
                 try:
-                    play(terminal, practice=practice, started=started)
+                    play(terminal, mode=mode, started=started)
                     deadline = time.monotonic() + 10
                     while game.poll() is None and time.monotonic() < deadline:
                         if select.select([terminal], [], [], 0.1)[0]:
@@ -142,7 +153,14 @@ def smoke(binary: Path, *, practice: bool, columns: int, rows: int, locale: str)
             os.close(tty)
             os.close(terminal)
 
-        if practice:
+        if mode == "siege":
+            (checkpoint,) = Path(run_dir, "checkpoints").glob("*.json")
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            assert saved["siege_challenge"]
+            assert [player["identity"] for player in saved["players"]] == ["lord", "rebel", "rebel"]
+            print("Persisted the siege checkpoint", flush=True)
+
+        if mode == "practice":
             path = Path(run_dir) / "match_history.json"
             result = json.loads(path.read_text(encoding="utf-8"))["matches"][-1]
             if result["winner"] != "lord" or result["game_version"] in {"", "source"}:
@@ -175,6 +193,7 @@ if __name__ == "__main__":
     if architecture != "arm64":
         sys.exit(f"Expected an arm64 executable, found {architecture}")
     subprocess.run(["codesign", "--verify", "--verbose=2", binary], check=True)
-    smoke(binary, practice=False, columns=120, rows=40, locale="zh_CN")
-    smoke(binary, practice=True, columns=120, rows=40, locale="en_US")
-    smoke(binary, practice=True, columns=80, rows=24, locale="zh_CN")
+    smoke(binary, mode="classic", columns=120, rows=40, locale="zh_CN")
+    smoke(binary, mode="practice", columns=120, rows=40, locale="en_US")
+    smoke(binary, mode="practice", columns=80, rows=24, locale="zh_CN")
+    smoke(binary, mode="siege", columns=80, rows=24, locale="zh_CN")

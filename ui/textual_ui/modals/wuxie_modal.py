@@ -105,7 +105,6 @@ class WuxieResponseModal(AnimatedModalScreen[bool]):
                 yield Button(t("ui.modal.pass"), id="btn-skip-wuxie", variant="default")
 
     def on_mount(self) -> None:
-        super().on_mount()  # 淡入动画
         if self._remaining:
             self._countdown_timer = self.set_interval(1.0, self._tick)
 

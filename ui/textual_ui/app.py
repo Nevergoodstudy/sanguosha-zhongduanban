@@ -88,8 +88,11 @@ class SanguoshaApp(App):
         practice_checkpoint: Path | None = None,
         resume_engine: GameEngine | None = None,
         high_contrast: bool = False,
+        no_animations: bool = False,
     ):
         super().__init__()
+        if no_animations or self.no_color:
+            self.animation_level = "none"
         self.title = t("ui.app.title")
         self._bindings.bind("ctrl+q", "quit", t("ui.play.quit"), priority=True)
         self.register_theme(ThemeManager("high_contrast").textual_theme())

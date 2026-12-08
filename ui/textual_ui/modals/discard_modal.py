@@ -144,7 +144,6 @@ class DiscardModal(AnimatedModalScreen[Optional[list[int]]]):
             self.dismiss(None)
 
     def on_mount(self) -> None:
-        super().on_mount()  # 淡入动画
         if self._countdown > 0:
             self._timer = self.set_interval(1.0, self._tick)
 

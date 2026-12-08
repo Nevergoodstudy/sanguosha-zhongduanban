@@ -198,21 +198,6 @@ class TestMainEntry:
 
         assert SanguoshaApp is not None
 
-    def test_argparse_no_ui_flag(self):
-        """main.py 不再有 --ui 参数"""
-        import argparse
-
-        parser = argparse.ArgumentParser()
-        # 只保留网络/回放参数
-        parser.add_argument("--server", nargs="?", const="127.0.0.1:8765", default=None)
-        parser.add_argument("--connect", default=None)
-        parser.add_argument("--replay", default=None)
-
-        args = parser.parse_args([])
-        assert args.server is None
-        assert args.connect is None
-        assert args.replay is None
-
 
 def _fixed_duel():
     from game.card import CardName

@@ -79,6 +79,5 @@ def setup_logging(
         root.addHandler(file_handler)
 
     # 降低第三方库噪音
-    logging.getLogger("websockets").setLevel(logging.WARNING)
     logging.getLogger("asyncio").setLevel(logging.WARNING)
     logging.getLogger("textual").setLevel(logging.WARNING)

@@ -1,7 +1,7 @@
 [project]
 name = "sanguosha"
-version = "4.1.0"
-description = "三国杀命令行终端游戏"
+version = "5.0.0"
+description = "三国杀单机终端游戏"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
@@ -14,7 +14,6 @@ dependencies = [
     "rich>=13.3.3",
     "textual>=0.89.1",
     "typing-extensions>=4.12.2",
-    "websockets>=14.0",
 ]
 requires-python = ">=3.10"
 
@@ -42,7 +41,7 @@ build-backend = "setuptools.build_meta"
 py-modules = ["main", "logging_config"]
 
 [tool.setuptools.packages.find]
-include = ["ai", "data", "game", "game.*", "i18n", "net", "tools", "ui", "ui.*"]
+include = ["ai", "data", "game", "game.*", "i18n", "tools", "ui", "ui.*"]
 
 [tool.setuptools.package-data]
 data = ["cards.json", "heroes.json", "heroes_new.json", "card_effects.json", "skill_config.json", "skill_dsl.json"]
@@ -53,7 +52,7 @@ i18n = ["en_US.json", "zh_CN.json"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-src = [".", "game", "ai", "ui", "net", "tools"]
+src = [".", "game", "ai", "ui", "tools"]
 
 [tool.ruff.lint]
 select = [
@@ -137,7 +136,7 @@ filterwarnings = [
 
 # Coverage 配置
 [tool.coverage.run]
-source = ["game", "ai", "ui", "net"]
+source = ["game", "ai", "ui"]
 branch = true
 omit = [
     "*/tests/*",

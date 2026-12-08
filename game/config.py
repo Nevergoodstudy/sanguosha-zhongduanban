@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from math import isfinite
 
 
 def _get_env_float(key: str, default: float) -> float:
@@ -75,47 +74,6 @@ class GameConfig:
         default_factory=lambda: _get_env_float("SANGUOSHA_AI_THINK_DELAY", 0.5)
     )
 
-    # ==================== 网络配置 ====================
-    websocket_port: int = field(default_factory=lambda: _get_env_int("SANGUOSHA_WS_PORT", 8765))
-    heartbeat_interval: float = field(
-        default_factory=lambda: _get_env_float("SANGUOSHA_HEARTBEAT", 15.0)
-    )
-    reconnect_delay: float = field(
-        default_factory=lambda: _get_env_float("SANGUOSHA_RECONNECT_DELAY", 2.0)
-    )
-    max_reconnect_attempts: int = field(
-        default_factory=lambda: _get_env_int("SANGUOSHA_MAX_RECONNECT", 5)
-    )
-
-    # ==================== 网络安全 ====================
-    ws_max_message_size: int = field(
-        default_factory=lambda: _get_env_int("SANGUOSHA_WS_MAX_MSG_SIZE", 65_536)
-    )
-    ws_max_connections: int = field(
-        default_factory=lambda: _get_env_int("SANGUOSHA_WS_MAX_CONN", 200)
-    )
-    ws_max_connections_per_ip: int = field(
-        default_factory=lambda: _get_env_int("SANGUOSHA_WS_MAX_CONN_PER_IP", 8)
-    )
-    ws_heartbeat_timeout: float = field(
-        default_factory=lambda: _get_env_float("SANGUOSHA_WS_HB_TIMEOUT", 60.0)
-    )
-    ws_rate_limit_window: float = field(
-        default_factory=lambda: _get_env_float("SANGUOSHA_WS_RATE_WINDOW", 1.0)
-    )
-    ws_rate_limit_max_msgs: int = field(
-        default_factory=lambda: _get_env_int("SANGUOSHA_WS_RATE_MAX", 30)
-    )
-
-    # TLS 配置
-    ws_ssl_cert: str = field(default_factory=lambda: os.environ.get("SANGUOSHA_WS_SSL_CERT", ""))
-    ws_ssl_key: str = field(default_factory=lambda: os.environ.get("SANGUOSHA_WS_SSL_KEY", ""))
-
-    # Origin 白名单 (逗号分隔，空表示允许所有)
-    ws_allowed_origins: str = field(
-        default_factory=lambda: os.environ.get("SANGUOSHA_WS_ALLOWED_ORIGINS", "")
-    )
-
     # ==================== 日志与调试 ====================
     log_level: str = field(default_factory=lambda: os.environ.get("SANGUOSHA_LOG_LEVEL", "INFO"))
     debug_mode: bool = field(default_factory=lambda: _get_env_bool("SANGUOSHA_DEBUG", False))
@@ -150,10 +108,6 @@ class GameConfig:
         if self.min_players > self.max_players:
             errors.append(f"min_players ({self.min_players}) > max_players ({self.max_players})")
 
-        # 网络端口
-        if not (1 <= self.websocket_port <= 65535):
-            errors.append(f"websocket_port must be 1-65535, got {self.websocket_port}")
-
         # 超时和延迟 (> 0)
         if self.ai_turn_delay < 0:
             errors.append(f"ai_turn_delay must be >= 0, got {self.ai_turn_delay}")
@@ -165,22 +119,6 @@ class GameConfig:
         # AI
         if self.ai_max_actions <= 0:
             errors.append(f"ai_max_actions must be > 0, got {self.ai_max_actions}")
-
-        # 网络安全
-        if self.ws_max_connections <= 0:
-            errors.append(f"ws_max_connections must be > 0, got {self.ws_max_connections}")
-        if self.ws_max_connections_per_ip <= 0:
-            errors.append(
-                f"ws_max_connections_per_ip must be > 0, got {self.ws_max_connections_per_ip}"
-            )
-        if self.ws_max_message_size <= 0:
-            errors.append(f"ws_max_message_size must be > 0, got {self.ws_max_message_size}")
-        if not isfinite(self.ws_heartbeat_timeout) or self.ws_heartbeat_timeout <= 0:
-            errors.append(f"ws_heartbeat_timeout must be finite and > 0, got {self.ws_heartbeat_timeout}")
-        if not isfinite(self.ws_rate_limit_window) or self.ws_rate_limit_window <= 0:
-            errors.append(f"ws_rate_limit_window must be finite and > 0, got {self.ws_rate_limit_window}")
-        if self.ws_rate_limit_max_msgs <= 0:
-            errors.append(f"ws_rate_limit_max_msgs must be > 0, got {self.ws_rate_limit_max_msgs}")
 
         # 初始手牌
         if self.initial_hand_size <= 0:
