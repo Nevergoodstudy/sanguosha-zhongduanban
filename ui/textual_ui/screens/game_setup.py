@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Container
 from textual.screen import Screen
 from textual.widgets import Button, Select, Static
 
 from i18n import t as _t
+from ui.textual_ui.motion import fade_in
 
 
 class GameSetupScreen(Screen):
     """游戏设置界面（选人数 + 难度）"""
+
+    BINDINGS = [Binding("escape", "app.pop_screen", show=False)]
 
     CSS = """
     GameSetupScreen {
@@ -37,6 +41,10 @@ class GameSetupScreen(Screen):
     #btn-go {
         width: 100%;
         margin-top: 1;
+    }
+    #setup-keys {
+        dock: bottom;
+        text-align: center;
     }
     """
 
@@ -79,6 +87,11 @@ class GameSetupScreen(Screen):
             Button(_t("ui.setup.start"), id="btn-go", variant="success"),
             id="setup-box",
         )
+        yield Static(_t("ui.setup.keys"), id="setup-keys")
+
+    def on_mount(self) -> None:
+        """Fade in the game settings panel on entry."""
+        fade_in(self.query_one("#setup-box"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn-go":

@@ -19,10 +19,13 @@ from textual.timer import Timer
 from textual.widgets import Button, OptionList, RichLog, Static
 from textual.worker import Worker
 
+from game.constants import SIEGE_ROUND_LIMIT
 from game.enums import GamePhase
 from game.events import EventType, GameEvent
 from i18n import card_name, get_locale
 from i18n import t as _t
+from ui.textual_ui.modals.base import AnimatedModalScreen
+from ui.textual_ui.motion import allows_effects, fade_in, pulse_background
 
 if TYPE_CHECKING:
     from game.card import Card
@@ -34,7 +37,7 @@ if TYPE_CHECKING:
 ModalResult = TypeVar("ModalResult")
 
 
-class _SkillSelectModal(ModalScreen[str | None]):
+class _SkillSelectModal(AnimatedModalScreen[str | None]):
     BINDINGS = [Binding("escape", "cancel", show=False)]
     DEFAULT_CSS = """
     _SkillSelectModal { align: center middle; background: $background 70%; }
@@ -292,6 +295,8 @@ class GamePlayScreen(Screen):
         engine.event_bus.subscribe_all(self._queue_match_feedback)
 
         self._refresh_display()
+        for selector in ("#opponents", "#player-area"):
+            fade_in(self.query_one(selector))
         self._log(_t("ui.play.game_start"))
 
         # 显示玩家身份信息
@@ -721,7 +726,7 @@ class GamePlayScreen(Screen):
             for panel in opp_container.query(PlayerPanel):
                 if id(panel._player) in target_ids:
                     panel.add_class("targetable")
-                    if not self.app.has_class("high-contrast"):
+                    if allows_effects(self):
                         panel.start_pulse()
                 else:
                     panel.remove_class("targetable")
@@ -752,38 +757,12 @@ class GamePlayScreen(Screen):
         self._refresh_display()
         if show_hint:
             self._log(_t("ui.play.play_hint"))
-            if not self.app.has_class("high-contrast"):
-                self._turn_start_pulse()
+            pulse_background(self.query_one("#phase-bar"), "accent", duration=0.45)
         if self.play_phase_timeout is None:
             return
         self._countdown_remaining = self.play_phase_timeout
         self._update_countdown_display()
         self._countdown_timer = self.set_interval(1, lambda: self._tick_countdown(request))
-
-    def _turn_start_pulse(self) -> None:
-        """回合开始特效: 对 info-panel 执行快速 opacity 脉冲 (P3-1)"""
-        try:
-            info_panel = self.query_one("#info-panel", Static)
-            info_panel.add_class("active-turn-glow")
-
-            def end_glow() -> None:
-                info_panel.remove_class("active-turn-glow")
-
-            info_panel.styles.animate(
-                "opacity",
-                value=0.5,
-                duration=0.15,
-                easing="out_cubic",
-                on_complete=lambda: info_panel.styles.animate(
-                    "opacity",
-                    value=1.0,
-                    duration=0.25,
-                    easing="in_out_cubic",
-                    on_complete=end_glow,
-                ),
-            )
-        except Exception:
-            pass
 
     def _tick_countdown(self, request: Future[str | None]) -> None:
         if self._play_request is not request:
@@ -887,20 +866,19 @@ class GamePlayScreen(Screen):
         from ui.textual_ui.widgets.play_area import PlayArea
 
         event = message.event
-        style = {
-            EventType.HP_RECOVERED: "flash-heal",
-            EventType.SKILL_TRIGGERED: "flash-skill",
-            EventType.SKILL_USED: "flash-skill",
+        effect = {
+            EventType.HP_RECOVERED: "heal",
+            EventType.SKILL_TRIGGERED: "skill",
+            EventType.SKILL_USED: "skill",
+            EventType.LOG_MESSAGE: "damage",
         }.get(event.event_type)
-        if event.event_type == EventType.LOG_MESSAGE:
-            style = "flash-damage"
-        self.query_one(PlayArea).show_feedback(event.message)
-        if style and not self.app.has_class("high-contrast"):
+        self.query_one(PlayArea).show_feedback(event.message, effect or "card")
+        if effect and allows_effects(self):
             player = event.target or event.source
             selector = f"#seat-{player.id}" if player else "#battle-log"
             if player is self.engine.human_player:
                 selector = "#player-area"
-            self.flash_effect(style, selector)
+            self.flash_effect(f"flash-{effect}", selector)
             if event.data.get("log_type") == "death" and player is not self.engine.human_player:
                 from ui.textual_ui.widgets.player_panel import PlayerPanel
 
@@ -929,6 +907,7 @@ class GamePlayScreen(Screen):
                 deck_count=deck_remaining,
                 discard_count=discard_pile,
                 player_name=current_name,
+                round_limit=SIEGE_ROUND_LIMIT if engine.siege_challenge else 0,
             )
         except Exception:
             pass
@@ -944,7 +923,9 @@ class GamePlayScreen(Screen):
                 with self.app.batch_update():
                     opp_container.remove_children()
                     for i, p in enumerate(all_others):
-                        panel = PlayerPanel(p, index=i, id=f"seat-{p.id}")
+                        panel = PlayerPanel(
+                            p, index=i, reveal_identity=engine.siege_challenge, id=f"seat-{p.id}"
+                        )
                         panel.update_player(
                             p,
                             distance=engine.calculate_distance(human, p) if p.is_alive else -1,
@@ -1022,7 +1003,10 @@ class GamePlayScreen(Screen):
             identity_name = human.identity.chinese_name
             from game.win_checker import get_identity_win_condition
 
-            win_cond = get_identity_win_condition(human.identity.value)
+            if engine.siege_challenge:
+                win_cond = _t("ui.siege.objective", limit=SIEGE_ROUND_LIMIT)
+            else:
+                win_cond = get_identity_win_condition(human.identity.value)
             hero = human.hero.display_name if human.hero else ""
             info_text = "\n".join([
                 f"[bold]{human.name}[/bold] {hero}",

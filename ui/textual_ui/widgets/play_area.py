@@ -1,6 +1,6 @@
 """PlayArea — 中央出牌展示区 (三国杀OL风格)
 
-显示最近打出的卡牌，附带淡出效果。
+显示最近一次对局事件，背景高亮短暂淡去。
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from textual.reactive import reactive
 from textual.widgets import Static
 
 from i18n import t
+from ui.textual_ui.motion import pulse_background
 
 
 class PlayArea(Static):
@@ -24,6 +25,7 @@ class PlayArea(Static):
         content-align: center middle;
         text-align: center;
         border: round $secondary;
+        background: $surface;
         padding: 0 1;
     }
     """
@@ -34,14 +36,16 @@ class PlayArea(Static):
     def render(self) -> str:
         return escape(self.last_play_text) if self.last_play_text else t("ui.play.recent")
 
-    def show_feedback(self, message: str) -> None:
+    def show_feedback(self, message: str, effect: str = "card") -> None:
         """Show the latest match event and restart its display timer."""
         self.last_play_text = message
         if self._fade_timer is not None:
             self._fade_timer.stop()
         self._fade_timer = self.set_timer(5.0, self._fade_out)
+        role = {"damage": "error", "heal": "success", "skill": "warning"}.get(effect, "accent")
+        pulse_background(self, role)
 
     def _fade_out(self) -> None:
-        """淡出效果"""
+        """Clear the expired message."""
         self.last_play_text = ""
         self._fade_timer = None

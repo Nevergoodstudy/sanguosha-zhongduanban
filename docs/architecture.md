@@ -61,13 +61,6 @@
 │    ├── 局势评分 (evaluate_game_state)                    │
 │    ├── 身份推断 (infer_identity)                         │
 │    └── 3 难度级别 (Easy / Normal / Hard)                 │
-└────────────────────────┬────────────────────────────────┘
-                         │
-┌────────────────────────▼────────────────────────────────┐
-│                  网络层 (Network)                         │
-│  net/server.py   ── GameServer (WebSocket 服务端)        │
-│  net/client.py   ── GameClient (WebSocket 客户端)        │
-│  net/protocol.py ── 消息协议定义                         │
 └─────────────────────────────────────────────────────────┘
 ```
 

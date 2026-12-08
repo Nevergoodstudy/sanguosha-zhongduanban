@@ -84,7 +84,7 @@ class MatchResult:
     rounds: int = 0
     duration_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.0
     players: list[PlayerStat] = field(default_factory=list)
-    mode: str = "standard"  # standard / custom / network
+    mode: str = "standard"
     game_version: str = ""
     game_seed: int | None = None
     events: list[MatchEvent] = field(default_factory=list)
@@ -362,6 +362,9 @@ def record_completed_match(engine: GameEngine, *, practice: bool) -> tuple[Match
         if action["action_type"] in ("PLAY_CARD", "RESPOND"):
             players[action["player_id"]].cards_played += 1
 
+    mode = "practice" if practice else "standard"
+    if engine.siege_challenge:
+        mode = "siege"
     result = MatchResult(
         match_id=engine.match_id,
         winner=engine.winner_identity.value if engine.winner_identity else "",
@@ -369,7 +372,7 @@ def record_completed_match(engine: GameEngine, *, practice: bool) -> tuple[Match
         rounds=engine.round_count,
         duration_seconds=engine.match_duration_seconds,
         players=list(players.values()),
-        mode="practice" if practice else "standard",
+        mode=mode,
         game_version=game_version,
         game_seed=engine.game_seed,
         events=list(engine.match_events),

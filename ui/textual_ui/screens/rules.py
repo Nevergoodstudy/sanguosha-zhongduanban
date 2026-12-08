@@ -9,6 +9,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Static
 
 from i18n import t
+from ui.textual_ui.motion import fade_in
 
 
 class RulesScreen(Screen):
@@ -46,6 +47,10 @@ class RulesScreen(Screen):
             Button(t("ui.rules.back"), id="btn-back", variant="primary"),
             id="rules-box",
         )
+
+    def on_mount(self) -> None:
+        """Reveal the rules panel on entry."""
+        fade_in(self.query_one("#rules-box"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn-back":

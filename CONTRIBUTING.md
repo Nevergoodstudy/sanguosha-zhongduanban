@@ -93,7 +93,6 @@ python -m pytest tests/test_skills.py -v
 
 - `game/` — 核心游戏逻辑 (engine, combat, events, skills, cards, ...)
 - `ai/` — 3层 AI (easy/normal/hard) + 决策日志
-- `net/` — WebSocket 服务端/客户端 + 安全 + 会话重连
 - `ui/` — Textual 终端 UI
 - `i18n/` — 国际化 (zh_CN, en_US)
 - `data/` — JSON 数据 (cards, heroes, skill_dsl, skill_config)

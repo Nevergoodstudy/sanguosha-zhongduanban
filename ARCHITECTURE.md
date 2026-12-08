@@ -3,17 +3,15 @@
 ## Module Dependency Graph
 
 ```
-main.py → GameController → GameEngine → [CombatSystem, CardResolver, EquipmentSystem, JudgeSystem, TurnManager]
-                        → GameUI (Textual)
-net/server.py → GameServer → Room → GameEngine (headless)
+main.py → Textual screens → GameEngine → [CombatSystem, CardResolver, EquipmentSystem, JudgeSystem, TurnManager]
 ai/bot.py → AIBot → [EasyStrategy, NormalStrategy, HardStrategy]
 ```
 
 ## Data Flow
 
-1. **Player input** → UI/Network → RequestHandler → GameEngine
+1. **Player input** → Textual UI → RequestHandler → GameEngine
 2. **GameEngine** → EventBus → [CombatSystem, EquipmentSystem, JudgeSystem, ...]
-3. **State change** → EventBus → UI update / Network broadcast
+3. **State change** → EventBus → UI update
 
 ## Key Design Patterns
 
@@ -46,6 +44,8 @@ game/           Core game logic
   skill_resolver.py Data-driven skill parameter resolver
   distance_cache.py Distance calculation cache
   replay.py         Replay recorder/player
+  practice_checkpoint.py  Local turn checkpoints
+  match_history.py  Local reports and match history
   ...
 ai/             AI system
   bot.py            AIBot coordinator
@@ -54,14 +54,6 @@ ai/             AI system
   normal_strategy.py Rule-based play
   hard_strategy.py  Threat evaluation + identity inference
   decision_log.py   AI decision transparency logging
-net/            Network/multiplayer
-  server.py         WebSocket game server (async game loop)
-  client.py         WebSocket client
-  session.py        Session/reconnection management
-  security.py       Origin validation, rate limiting, tokens
-  rate_limiter.py   Token bucket rate limiter
-  protocol.py       Message types and serialization
-  models.py         Message validation
 ui/             Terminal UI (Textual)
   ...
 i18n/           Internationalization (zh_CN, en_US)
@@ -73,7 +65,7 @@ data/           Game data (JSON)
 tools/          Development tools
   profiling.py      Performance profiling (@timed)
   replay.py         CLI replay tool
-tests/          Test suite (1400+ tests)
+tests/          Test suite
 ```
 
 ## Subsystem Interactions

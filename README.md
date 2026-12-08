@@ -2,9 +2,9 @@
 
 ![原创水墨封面，江上薄雾与临江布牌的谋士](docs/assets/cover.jpg)
 
-在终端打一局三国题材的身份卡牌游戏。选武将、用手牌和技能推进回合，按主公、忠臣、反贼或内奸的目标争取胜利。支持 **2–8 人单机身份局**、**三档 AI** 和 **键盘练习局**。
+在终端打一局三国题材的身份卡牌游戏。选武将、用手牌和技能推进回合，按主公、忠臣、反贼或内奸的目标争取胜利。支持 **2–8 人单机身份局**、**三档 AI**、**键盘练习局**和 **破围挑战**。
 
-[下载三平台正式版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest) · [新手指南](docs/playing.md) · [战报与局域网内测](#战报与局域网内测) · [更新记录](CHANGELOG.md)
+[下载三平台正式版](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/latest) · [新手指南](docs/playing.md) · [战报与续局](#战报与续局) · [更新记录](CHANGELOG.md)
 
 ## 快速开始
 
@@ -14,11 +14,11 @@
 
 | 平台 | 文件 | 启动方式 |
 | --- | --- | --- |
-| Apple Silicon Mac | `sanguosha-4.1.0-macos-arm64` | `chmod +x sanguosha-4.1.0-macos-arm64`，然后运行 `./sanguosha-4.1.0-macos-arm64` |
-| Windows x64 | `sanguosha-4.1.0-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-4.1.0-windows-amd64.exe` |
-| Linux x64 | `sanguosha-4.1.0-linux-amd64` | `chmod +x sanguosha-4.1.0-linux-amd64`，然后运行 `./sanguosha-4.1.0-linux-amd64` |
+| Apple Silicon Mac | `sanguosha-5.0.0-macos-arm64` | `chmod +x sanguosha-5.0.0-macos-arm64`，然后运行 `./sanguosha-5.0.0-macos-arm64` |
+| Windows x64 | `sanguosha-5.0.0-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-5.0.0-windows-amd64.exe` |
+| Linux x64 | `sanguosha-5.0.0-linux-amd64` | `chmod +x sanguosha-5.0.0-linux-amd64`，然后运行 `./sanguosha-5.0.0-linux-amd64` |
 
-可用 `--version` 查看程序版本。局域网联机以预览功能提供。[4.1.0 发行说明及验证范围](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/v4.1.0)
+在 macOS 或 Linux 用 `shasum -a 256 文件名`，在 Windows PowerShell 用 `Get-FileHash -Algorithm SHA256 文件名`。将结果与 `SHA256SUMS.txt` 中对应的一行比较。运行程序时可加 `--version` 查看版本。[5.0.0 发行说明](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/v5.0.0)
 
 ### 从源码运行
 
@@ -33,7 +33,7 @@ sanguosha
 
 ## 第一局怎么打
 
-在主菜单选 **练习局**。固定起手会依次带你体验出「杀」、选目标、弃牌、用「闪」响应和对局结算。打完可打开最近战报，或者立即重开。
+在主菜单按 `3` 进入 **练习局**，或用 `↑`、`↓` 选择后按 `Enter`。固定起手会依次带你体验出「杀」、选目标、弃牌、用「闪」响应和对局结算。打完可打开最近战报，或者立即重开。
 
 ![练习局实际界面，显示回合阶段、甘宁的状态、手牌和操作提示](docs/assets/gameplay.png)
 
@@ -50,7 +50,9 @@ sanguosha
 
 熟悉操作后选 **开始新游戏**，设置玩家数、AI 难度和身份偏好。标准身份局支持延时锦囊判定、装备与攻击距离、连锁「无懈可击」和濒死救援。规则和示例指令见[新手指南](docs/playing.md)。
 
-## 战报与局域网内测
+从主菜单选 **破围挑战**，从四个势力的候选武将中选一名，在第 6 轮结束前击败两名 AI。
+
+## 战报与续局
 
 **战报**。结算后可从主菜单的「历史战报」选择已保存的对局。命令行可导出和重读最近一局的战报。
 
@@ -66,9 +68,7 @@ sanguosha --replay report.json
 
 </details>
 
-**联机内测**。使用终端命令建房、加入、准备、选将和出牌。双客户端已在同一台 Mac 上验证出牌响应、断线恢复和结算。[局域网启动与客户端命令](docs/playing.md#局域网内测)
-
-**本地续局**。身份局在回合开始前自动保存。主菜单的「继续身份局」恢复最近一局。练习局可通过启动参数指定存档。[保存和恢复命令](docs/playing.md#保存与恢复本地对局)
+**本地续局**。身份局和破围挑战在回合开始前自动保存。主菜单的「继续本地对局」恢复最近一局。练习局可通过启动参数指定存档。[保存和恢复命令](docs/playing.md#保存与恢复本地对局)
 
 ## 📖 游戏规则
 
@@ -121,7 +121,7 @@ sanguosha --replay report.json
 |---|---|
 | `game/`、`data/` | 回合、卡牌、技能、武将和战报 |
 | `ui/textual_ui/`、`i18n/` | Textual 界面、中英文翻译 |
-| `ai/`、`net/` | AI 策略和 WebSocket 局域网内测 |
+| `ai/` | 本地 AI 策略 |
 | `tests/`、`tools/` | 回归、打包和冒烟验证 |
 
 ```sh
@@ -129,18 +129,18 @@ python -m pip install ".[dev]"
 python -m pytest tests/ --randomly-seed=42
 ```
 
-在目标平台使用 Python 3.14.10 构建。下面的示例适用于 Apple Silicon，最后一条命令检查架构、签名、标准身份局启动和完整练习局。
+在目标平台使用 Python 3.14.10 构建。下面的示例适用于 Apple Silicon，最后一条命令检查架构、签名、标准身份局启动、完整练习局和破围挑战存档。
 
 ```sh
 python -m pip install -r requirements-release.txt
 python -m pip install --no-deps --no-build-isolation ".[build]"
-python build.py --name sanguosha-4.1.0-macos-arm64
-python tools/macos_smoke.py dist/sanguosha-4.1.0-macos-arm64
+python build.py --name sanguosha-offline-macos-arm64
+python tools/macos_smoke.py dist/sanguosha-offline-macos-arm64
 ```
 
 构建脚本保留已有同名成品。用 `--output-dir` 指定新目录或用 `--name` 更换名称。为 Python 发行包安装 `build` 后运行 `pyproject-build`。
 
-发布工作流按固定依赖版本构建，为每个附件记录提交、环境、依赖版本和 SHA-256，并生成三平台共用的 `SHA256SUMS.txt`。运行 `python -m tools.profiling` 可记录固定种子八人局的耗时和 Python 分配峰值。macOS 和 LAN 冒烟分别输出启动至主菜单、回环建房与加入的耗时。
+发布工作流按固定依赖版本构建，为每个附件记录提交、环境、依赖版本和 SHA-256，并生成三平台共用的 `SHA256SUMS.txt`。运行 `python -m tools.profiling` 可记录固定种子八人局的耗时和 Python 分配峰值。macOS 冒烟检查会输出启动至主菜单的耗时。
 
 查阅对应版本的发行页面可获取文件清单和验证范围。[主分支 CI](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/actions/workflows/ci.yml?query=branch%3Amain) · [4.0.0 历史验收记录](docs/research/phase-1-3-candidate.md)
 

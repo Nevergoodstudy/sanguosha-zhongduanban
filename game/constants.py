@@ -138,6 +138,10 @@ class GameConfig:
     MAX_HAND_OVERFLOW_TOLERANCE = 0  # 手牌超出上限容忍度
 
 
+SIEGE_ROUND_LIMIT = 6
+SIEGE_OPENING_HAND_SIZE = 6
+
+
 class IdentityConfig:
     """身份配置
 

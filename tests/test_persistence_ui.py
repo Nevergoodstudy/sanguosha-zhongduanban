@@ -93,7 +93,12 @@ async def test_standard_match_checkpoints_and_resumes_through_menu(tmp_path, mon
     app = SanguoshaApp()
     async with app.run_test(size=(80, 24)) as pilot:
         assert app.screen.query_one("#btn-resume", Button).display
-        await pilot.click("#btn-resume")
+        assert app.screen.query_one("#menu-box").content_region.contains_region(
+            app.screen.query_one("#btn-quit", Button).region
+        )
+        await pilot.press("down")
+        assert app.screen.focused.id == "btn-resume"
+        await pilot.press("2")
         await asyncio.wait_for(_wait_until(lambda: isinstance(app.screen, GamePlayScreen)), 5)
         assert app._engine.match_id == match_id
         assert app._engine.game_seed == saved.game_seed

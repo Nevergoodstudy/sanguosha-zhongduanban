@@ -4,9 +4,6 @@
 
 使用方法:
     python main.py
-    python main.py --server [HOST:PORT]
-    python main.py --connect HOST:PORT
-    python main.py --connect wss://HOST:PORT
     python main.py --replay FILE
 
 依赖:
@@ -41,29 +38,9 @@ def main() -> None:
         if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
             stream.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="三国杀 - 命令行终端版 (Textual TUI)")
+    parser = argparse.ArgumentParser(description="三国杀 - 单机终端版 (Textual TUI)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--server",
-        nargs="?",
-        const="127.0.0.1",
-        default=None,
-        metavar="HOST[:PORT]",
-        help="启动服务端 (默认 127.0.0.1，端口由 SANGUOSHA_WS_PORT 设置，默认 8765)",
-    )
-    mode.add_argument(
-        "--connect",
-        default=None,
-        metavar="ADDRESS",
-        help="连接到服务端 (如 localhost:8765 或 wss://localhost:8765)",
-    )
-    parser.add_argument("--lan-preview", action="store_true", help="启用局域网对局内测")
-    parser.add_argument(
-        "--name",
-        default=None,
-        help="网络对战时的玩家名称",
-    )
     parser.add_argument(
         "--lang",
         choices=["zh_CN", "en_US"],
@@ -90,6 +67,7 @@ def main() -> None:
         "--resume-practice", type=Path, metavar="FILE", help="从指定文件恢复练习局"
     )
     parser.add_argument("--high-contrast", action="store_true", help="高对比度 / High contrast")
+    parser.add_argument("--no-animations", action="store_true", help="关闭动画 / Disable animations")
     args = parser.parse_args()
 
     # 设置语言
@@ -97,14 +75,14 @@ def main() -> None:
 
     set_locale(args.lang)
 
-    interactive = not any((args.server is not None, args.connect, args.replay, args.latest_report))
+    interactive = args.replay is None and not args.latest_report
     if interactive:
         # Textual uses stdout on Windows and stderr on Unix.
         terminal = sys.stdout if sys.platform == "win32" else sys.stderr
         if not sys.stdin.isatty() or not terminal.isatty():
             parser.error(t("main.terminal_required"))
 
-    if args.server is None and not args.latest_report:
+    if not args.latest_report:
         setup_logging(enable_console=False)
 
     if args.latest_report:
@@ -120,29 +98,6 @@ def main() -> None:
             parser.exit(1, f"{t('ui.report.empty')}\n")
         print(json.dumps({"format": "sanguosha-match", "version": "1.0", **asdict(report)},
                          ensure_ascii=False, indent=2))
-        return
-
-    # M4: 服务端模式
-    if args.server is not None:
-        from net.server import run_server
-
-        host, _, port = args.server.partition(":")
-        try:
-            listen_port = int(port) if port else None
-        except ValueError:
-            parser.error("--server 的端口必须是整数")
-        run_server(host or "127.0.0.1", listen_port, lan_preview=args.lan_preview)
-        return
-
-    # M4: 客户端模式
-    if args.connect is not None:
-        import asyncio
-
-        from net.client import cli_client_main
-
-        name = args.name or "玩家"
-        if not asyncio.run(cli_client_main(args.connect, name)):
-            sys.exit(1)
         return
 
     # 回放模式
@@ -235,6 +190,7 @@ def main() -> None:
             practice_checkpoint=args.practice_save or args.resume_practice,
             resume_engine=resume_engine,
             high_contrast=args.high_contrast,
+            no_animations=args.no_animations,
         )
         app.run()
     except KeyboardInterrupt:

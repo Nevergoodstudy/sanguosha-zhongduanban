@@ -7,19 +7,31 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
+from textual.color import TRANSPARENT, Color
 from textual.widgets import Button, OptionList, RichLog, Select, Static
 
 from game.card import CardSubtype
-from game.events import EventType
-from game.match_history import MatchHistory
+from game.events import EventType, GameEvent
+from game.match_history import MatchHistory, MatchResult
 from i18n import get_locale, set_locale, t
 from ui.textual_ui.app import SanguoshaApp
+from ui.textual_ui.modals.card_pick_modal import CardPickModal
 from ui.textual_ui.modals.discard_modal import DiscardModal
-from ui.textual_ui.modals.response_modal import ConvertResponseModal, ShanResponseModal
+from ui.textual_ui.modals.identity_reveal_modal import IdentityRevealModal
+from ui.textual_ui.modals.multi_target_modal import MultiTargetModal
+from ui.textual_ui.modals.response_modal import (
+    ConvertResponseModal,
+    ShanResponseModal,
+    ShaResponseModal,
+    TaoResponseModal,
+)
+from ui.textual_ui.modals.suit_modal import SuitSelectModal
 from ui.textual_ui.modals.target_modal import TargetSelectModal
-from ui.textual_ui.screens.game_over import GameOverScreen, MatchReportScreen
-from ui.textual_ui.screens.game_play import GamePlayScreen
+from ui.textual_ui.modals.wuxie_modal import WuxieResponseModal
+from ui.textual_ui.screens.game_over import GameOverScreen, MatchHistoryScreen, MatchReportScreen
+from ui.textual_ui.screens.game_play import GamePlayScreen, _SkillSelectModal
 from ui.textual_ui.screens.game_setup import GameSetupScreen
+from ui.textual_ui.screens.hero_select import HeroSelectScreen
 from ui.textual_ui.screens.main_menu import MainMenuScreen
 from ui.textual_ui.screens.rules import RulesScreen
 from ui.textual_ui.widgets.hp_bar import HPBar
@@ -206,6 +218,176 @@ class TestGameSetupScreen:
             await pilot.pause()
             btn = app.screen.query_one("#btn-go", Button)
             assert btn is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("size", "locale"), [((80, 24), "zh_CN"), ((120, 40), "en_US")])
+async def test_menu_and_hero_navigation_from_keyboard(size, locale, tmp_path, monkeypatch, request):
+    request.addfinalizer(lambda locale=get_locale(): set_locale(locale))
+    set_locale(locale)
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp()
+
+    async with app.run_test(size=size) as pilot:
+        menu = app.screen
+        assert menu.focused.id == "btn-start"
+        assert menu.region.contains_region(menu.query_one("#menu-keys").region)
+        await pilot.press("2")
+        assert app.screen is menu and menu.focused.id == "btn-start"
+        await pilot.press("down")
+        assert menu.focused.id == "btn-practice"
+        await pilot.press("down", "up", "enter")
+        practice = app.screen
+        assert isinstance(practice, HeroSelectScreen) and practice.practice
+        await pilot.press("down", "up", "5")
+        assert app.screen is practice and practice.focused.id == "hero-0"
+        await pilot.press("escape")
+        assert app.screen is menu and menu.focused.id == "btn-practice"
+
+        await pilot.press("4")
+        siege = app.screen
+        assert isinstance(siege, HeroSelectScreen) and siege.siege_challenge
+        assert siege.region.contains_region(siege.query_one("#hero-keys").region)
+        await pilot.press("up")
+        assert siege.focused.id == f"hero-{len(siege.heroes) - 1}"
+        await pilot.press("down", "down")
+        assert siege.focused.id == "hero-1"
+        chosen = siege.heroes[1].id
+        await pilot.press("enter")
+        assert isinstance(app.screen, GamePlayScreen)
+        assert app._engine.human_player.hero.id == chosen
+
+
+@pytest.mark.asyncio
+async def test_setup_dropdown_and_numbered_hero_shortcut(tmp_path, monkeypatch):
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp()
+
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("1")
+        setup = app.screen
+        assert isinstance(setup, GameSetupScreen)
+        count = setup.query_one("#sel-count", Select)
+        await pilot.press("enter", "down", "escape")
+        assert app.screen is setup and not count.expanded and count.value == 4
+        await pilot.press("enter", "down", "enter")
+        assert count.value == 5
+        await pilot.press("escape")
+        assert isinstance(app.screen, MainMenuScreen)
+        await pilot.press("1", "shift+tab", "enter")
+        heroes = app.screen
+        assert isinstance(heroes, HeroSelectScreen)
+        chosen = heroes.heroes[1].id
+        await pilot.press("2")
+        assert isinstance(app.screen, GamePlayScreen)
+        assert app._engine.human_player.hero.id == chosen
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("settings", [{}, {"no_animations": True}, {"high_contrast": True}])
+async def test_entry_and_game_event_effects_keep_keyboard_and_text(settings, tmp_path, monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp(**settings)
+    if not settings:
+        app.animation_level = "full"
+
+    async with app.run_test(size=(80, 24)) as pilot:
+        panel = app.screen.query_one("#menu-box")
+        assert (panel.styles.opacity < 1) is (not settings)
+        await pilot.press("1", "shift+tab", "enter")
+        selection = app.screen
+        assert isinstance(selection, HeroSelectScreen)
+        assert selection.focused.id == "hero-0"
+        await pilot.press("escape", "3", "enter")
+        screen = app.screen
+        assert isinstance(screen, GamePlayScreen)
+        area = screen.query_one(PlayArea)
+
+        screen._show_match_feedback(
+            screen.MatchFeedback(GameEvent(EventType.CARD_USED, {"message": "Card"}))
+        )
+        assert area.last_play_text == "Card"
+        assert (area.styles.background_tint.a > 0) is (not settings)
+
+        screen._show_match_feedback(
+            screen.MatchFeedback(GameEvent(EventType.HP_RECOVERED, {"message": "Heal"}))
+        )
+        assert area.last_play_text == "Heal"
+        if not settings:
+            expected = Color.parse(app.get_css_variables()["success"]).with_alpha(0.4)
+            assert area.styles.background_tint == expected
+            await pilot.wait_for_scheduled_animations()
+        assert area.styles.background_tint == TRANSPARENT
+        assert area.last_play_text == "Heal"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("no_animations", [False, True], ids=["animated", "static"])
+async def test_rules_results_reports_and_dialogs_reveal_without_blocking_input(
+    no_animations, tmp_path, monkeypatch
+):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp(no_animations=no_animations)
+    if not no_animations:
+        app.animation_level = "full"
+    report = MatchResult(match_id="motion", winner="lord")
+
+    async with app.run_test(size=(80, 24)) as pilot:
+        for screen, selector in (
+            (GameSetupScreen(), "#setup-box"),
+            (RulesScreen(), "#rules-box"),
+            (MatchHistoryScreen([]), "#history-box"),
+            (MatchHistoryScreen([report]), "#history-box"),
+            (MatchReportScreen(report), "#report-box"),
+            (GameOverScreen("Lord wins", True, report=report), "#gameover-box"),
+            (GameOverScreen("Rebels win", False, report=report), "#gameover-box"),
+        ):
+            await app.push_screen(screen)
+            panel = screen.query_one(selector)
+            assert (panel.styles.opacity < 1) is (not no_animations)
+            if isinstance(screen, GameOverScreen):
+                assert (panel.styles.background_tint.a > 0) is (not no_animations)
+                role = "success" if screen._is_victory else "error"
+                if not no_animations:
+                    assert panel.styles.background_tint.rgb == Color.parse(app.get_css_variables()[role]).rgb
+                await pilot.press("tab", "enter")
+                report_screen = app.screen
+                assert isinstance(report_screen, MatchReportScreen)
+                await pilot.press("escape")
+                await pilot.click("#btn-back")
+            if not isinstance(screen, GameOverScreen):
+                await pilot.press("escape")
+            assert isinstance(app.screen, MainMenuScreen)
+
+        await pilot.press("3")
+        hero_screen = app.screen
+        assert isinstance(hero_screen, HeroSelectScreen)
+        target = app._engine.players[1]
+        cards = app._engine.deck.draw_pile[:2]
+        target.hand.extend(cards)
+        for dialog, keys, expected in (
+            (IdentityRevealModal("rebel", "反贼"), ("enter",), True),
+            (_SkillSelectModal([("a", "A"), ("b", "B")]), ("down", "enter"), "b"),
+            (TargetSelectModal([target]), ("enter",), 0),
+            (MultiTargetModal([target]), ("escape",), None),
+            (CardPickModal(target, cards), ("escape",), None),
+            (DiscardModal(cards, 1, countdown=0, prompt="Choose a card"), ("escape",), None),
+            (ConvertResponseModal("Convert a card?", cards), ("tab", "enter"), 0),
+            (ShanResponseModal(cards=cards), ("enter",), True),
+            (ShaResponseModal(cards=cards), ("escape",), False),
+            (TaoResponseModal(cards=cards), ("escape",), False),
+            (WuxieResponseModal(), ("escape",), False),
+            (SuitSelectModal(), ("escape",), None),
+        ):
+            results = []
+            await app.push_screen(dialog, callback=results.append)
+            assert dialog.styles.opacity == 1
+            assert (dialog.children[0].styles.opacity < 1) is (not no_animations)
+            await pilot.press(*keys)
+            assert app.screen is hero_screen
+            assert results == [expected]
 
 
 # ==================== GameOverScreen ====================

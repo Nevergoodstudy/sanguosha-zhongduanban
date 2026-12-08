@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, JsonValue, model_validator
 from ai.bot import AIBot, AIDifficulty
 
 from .card import Card
+from .constants import SIEGE_ROUND_LIMIT
 from .engine import GameEngine
 from .enums import GamePhase, GameState
 from .hero import Hero, Skill
@@ -60,7 +61,7 @@ class _TurnCheckpoint(BaseModel):
     """Store the complete state needed to start the next turn."""
 
     version: Literal[1]
-    rules_version: Literal[1]
+    rules_version: Literal[1, 2]
     content_version: str | None = None
     match_id: str | None = None
     seed: int
@@ -97,6 +98,7 @@ class PracticeCheckpoint(_TurnCheckpoint):
     """A two-seat practice checkpoint, including files from earlier releases."""
 
     format: Literal["sanguosha-practice"]
+    rules_version: Literal[1]
     players: tuple[Player, Player]
 
     @model_validator(mode="after")
@@ -127,6 +129,7 @@ class IdentityCheckpoint(_TurnCheckpoint):
     content_version: str
     match_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     bots: dict[int, _BotCheckpoint]
+    siege_challenge: bool = False
 
     @model_validator(mode="after")
     def _check_seats(self) -> IdentityCheckpoint:
@@ -143,6 +146,17 @@ class IdentityCheckpoint(_TurnCheckpoint):
             or set(self.bots) != {player.id for player in self.players if player.is_ai}
         ):
             raise ValueError("Invalid identity checkpoint seats or turn")
+        if self.siege_challenge != (self.rules_version == 2):
+            raise ValueError("Checkpoint rules version does not match the selected mode")
+        if self.siege_challenge and (
+            self.round_count > SIEGE_ROUND_LIMIT
+            or tuple(player.identity for player in self.players)
+            != (Identity.LORD, Identity.REBEL, Identity.REBEL)
+            or self.players[0].is_ai
+            or not self.players[0].is_alive
+            or not any(player.is_alive for player in self.players[1:])
+        ):
+            raise ValueError("Invalid siege challenge checkpoint")
         return self
 
 
@@ -187,7 +201,7 @@ def save_identity_checkpoint(engine: GameEngine, destination: Path) -> None:
 def _save_checkpoint(engine: GameEngine, destination: Path, *, practice: bool) -> None:
     state: _TurnCheckpoint = _TurnCheckpoint.model_construct(
         version=1,
-        rules_version=1,
+        rules_version=2 if engine.siege_challenge and not practice else 1,
         content_version=_content_version(),
         match_id=engine.match_id,
         seed=engine.game_seed,
@@ -216,7 +230,9 @@ def _save_checkpoint(engine: GameEngine, destination: Path, *, practice: bool) -
             )
             for player_id, bot in engine.ai_bots.items()
         }
-        checkpoint = IdentityCheckpoint.model_construct(format="sanguosha-identity", bots=bots, **fields)
+        checkpoint = IdentityCheckpoint.model_construct(
+            format="sanguosha-identity", bots=bots, siege_challenge=engine.siege_challenge, **fields
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=destination.parent, delete=False) as file:
         temporary = Path(file.name)
@@ -266,6 +282,8 @@ def _restore_checkpoint(checkpoint: PracticeCheckpoint | IdentityCheckpoint) -> 
     if checkpoint.content_version not in supported_content:
         raise ValueError("Checkpoint was created with different game content")
     engine = GameEngine()
+    if isinstance(checkpoint, IdentityCheckpoint):
+        engine.siege_challenge = checkpoint.siege_challenge
     if checkpoint.match_id is not None:
         engine.match_id = checkpoint.match_id
     engine.game_seed = checkpoint.seed
