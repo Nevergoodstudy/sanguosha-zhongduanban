@@ -93,7 +93,12 @@ class CardResolver:
             "use_card", _t("resolver.use_nanman", name=player.name), source=player, card=card
         )
 
+        ctx.deck.discard([card])
         for target in ctx.get_other_players(player):
+            if ctx.is_game_over():
+                break
+            if not target.is_alive:
+                continue
             if ctx._request_wuxie(card, player, target):
                 ctx.log_event(
                     "effect", _t("resolver.nullified_for", card=_t("card.nanman"), name=target.name)
@@ -111,11 +116,10 @@ class CardResolver:
             sha_count = ctx.combat.request_sha(target, 1)
             if sha_count < 1:
                 ctx.log_event("effect", _t("resolver.failed_sha", name=target.name))
-                ctx.deal_damage(player, target, 1)
+                ctx.deal_damage(player, target, 1, card=card)
             else:
                 ctx.log_event("effect", _t("resolver.played_sha", name=target.name))
 
-        ctx.deck.discard([card])
         return True
 
     def use_wanjian(self, player: Player, card: Card) -> bool:
@@ -126,7 +130,12 @@ class CardResolver:
             "use_card", _t("resolver.use_wanjian", name=player.name), source=player, card=card
         )
 
+        ctx.deck.discard([card])
         for target in ctx.get_other_players(player):
+            if ctx.is_game_over():
+                break
+            if not target.is_alive:
+                continue
             if ctx._request_wuxie(card, player, target):
                 ctx.log_event(
                     "effect",
@@ -145,11 +154,10 @@ class CardResolver:
             shan_count = ctx.combat.request_shan(target, 1)
             if shan_count < 1:
                 ctx.log_event("effect", _t("resolver.failed_shan", name=target.name))
-                ctx.deal_damage(player, target, 1)
+                ctx.deal_damage(player, target, 1, card=card)
             else:
                 ctx.log_event("effect", _t("resolver.played_shan", name=target.name))
 
-        ctx.deck.discard([card])
         return True
 
     def use_taoyuan(self, player: Player, card: Card) -> bool:
@@ -250,7 +258,7 @@ class CardResolver:
 
         target = targets[0]
 
-        if ctx.calculate_distance(player, target) > 1:
+        if not ctx.in_trick_range(player, target):
             ctx.log_event("error", _t("resolver.shunshou_too_far", name=target.name))
             return False
 
@@ -321,14 +329,14 @@ class CardResolver:
             ctx.deck.discard([card])
             return True
 
-        sha_count = ctx.combat.request_sha(wielder, 1)
-        if sha_count >= 1:
+        strike = ctx.combat.request_strike_card(wielder)
+        if strike is not None:
             ctx.log_event("effect", _t("resolver.played_sha", name=wielder.name))
             shan_count = ctx.combat.request_shan(sha_target, 1)
             if shan_count >= 1:
                 ctx.log_event("dodge", _t("combat.dodge_success", name=sha_target.name))
             else:
-                ctx.deal_damage(wielder, sha_target, 1)
+                ctx.deal_damage(wielder, sha_target, 1, card=strike)
         else:
             weapon = wielder.equipment.weapon
             if weapon:
@@ -400,7 +408,9 @@ class CardResolver:
                     "resolver.discard_for_huogong", name=player.name, card=discard_card.display_name
                 ),
             )
-            ctx.deal_damage(player, target, 1, damage_type="fire")
+            ctx.deck.discard([card])
+            ctx.deal_damage(player, target, 1, damage_type="fire", card=card)
+            return True
         else:
             ctx.log_event("effect", _t("resolver.huogong_no_discard", name=player.name))
 
@@ -455,8 +465,8 @@ class CardResolver:
             ctx.log_event("error", _t("resolver.delay_self", card=_t("card.bingliang")))
             return False
 
-        distance = ctx.calculate_distance(player, target)
-        if distance > 1:
+        if not ctx.in_trick_range(player, target):
+            distance = ctx.calculate_distance(player, target)
             ctx.log_event(
                 "error", _t("resolver.bingliang_too_far", name=target.name, distance=distance)
             )

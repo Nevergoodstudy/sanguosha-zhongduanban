@@ -130,6 +130,11 @@ class SkillInterpreter:
             if not self._eval_condition(cond, ctx):
                 return False
 
+        if dsl.trigger == "after_damaged" and any(
+            step.get("get_card", {}).get("from") == "damage_card" for step in dsl.steps
+        ) and damage_card not in ctx.engine.deck.discard_pile:
+            return False
+
         # 先预留全部代价，再一次提交。
         payment = self._plan_costs(dsl, ctx)
         if payment is None:
@@ -226,6 +231,8 @@ class SkillInterpreter:
 
     def _exec_step(self, step: dict[str, Any], ctx: DslContext) -> None:
         """执行单个步骤"""
+        if ctx.engine.is_game_over():
+            return
         # ---------- draw ----------
         if "draw" in step:
             count = step["draw"]

@@ -149,9 +149,7 @@ class DefaultRequestHandler(RequestHandler):
     # ---------- 出杀 ----------
 
     def request_sha(self, player: Player) -> Card | None:
-        from .card import CardName
-
-        sha_cards = player.get_cards_by_name(CardName.SHA)
+        sha_cards = player.get_sha_cards()
         if not sha_cards:
             return None
 
@@ -164,23 +162,31 @@ class DefaultRequestHandler(RequestHandler):
 
         return sha_cards[0]
 
-    # ---------- 出桃 ----------
+    def rescue_cards(self, savior: Player, dying: Player) -> list[Card]:
+        """List Peaches, Wine for self-rescue and red cards eligible for First Aid."""
+        from .card import CardName
+        from .constants import SkillId
+
+        cards = savior.get_cards_by_name(CardName.TAO)
+        if savior is dying:
+            cards.extend(savior.get_cards_by_name(CardName.JIU))
+        if savior.has_skill(SkillId.JIJIU) and savior is not self.engine.current_player:
+            cards.extend(
+                card for card in savior.get_all_cards() if card.is_red and card not in cards
+            )
+        return cards
 
     def request_tao(self, savior: Player, dying: Player) -> Card | None:
-        from .card import CardName
-
-        tao_cards = savior.get_cards_by_name(CardName.TAO)
-        if not tao_cards:
+        """Choose a legal rescue card or pass."""
+        cards = self.rescue_cards(savior, dying)
+        if not cards:
             return None
-
         if savior.is_ai:
-            should_save = self.engine._ai_should_save(savior, dying)
-            return tao_cards[0] if should_save else None
-
+            return cards[0] if self.engine._ai_should_save(savior, dying) else None
         ui = self._get_ui()
         if ui:
-            return ui.ask_for_tao(savior, dying)
-
+            selected = ui.ask_for_tao(savior, dying)
+            return selected if selected in cards else None
         return None
 
     # ---------- 无懈可击 ----------

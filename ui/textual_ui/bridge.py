@@ -17,6 +17,7 @@ from i18n import card_name, t
 
 if TYPE_CHECKING:
     from game.card import Card
+    from game.hero import Skill
     from game.player import Player
 
 
@@ -112,7 +113,7 @@ class TextualUIBridge:
 
     def ask_for_sha(self, player: Player) -> Card | None:
         """人类玩家被要求出杀 → ShaResponseModal"""
-        sha_cards = player.get_cards_by_name("杀")
+        sha_cards = player.get_sha_cards()
         if not sha_cards:
             return None
         from ui.textual_ui.modals.response_modal import ShaResponseModal
@@ -128,7 +129,17 @@ class TextualUIBridge:
 
     def ask_for_tao(self, savior: Player, dying: Player) -> Card | None:
         """人类玩家被要求出桃 → TaoResponseModal"""
-        tao_cards = savior.get_cards_by_name("桃")
+        from game.card import CardName
+
+        tao_cards: list[Card] = self._screen.engine.request_handler.rescue_cards(savior, dying)
+        if any(card.name != CardName.TAO for card in tao_cards):
+            from ui.textual_ui.modals.response_modal import ConvertResponseModal
+
+            index = self._push_modal_and_wait(
+                lambda: ConvertResponseModal(t("ui.modal.rescue", name=dying.name), tao_cards),
+                timeout=None if self._screen.practice else 25,
+            )
+            return tao_cards[index] if index is not None else None
         if not tao_cards:
             return None
         from ui.textual_ui.modals.response_modal import TaoResponseModal
@@ -242,6 +253,17 @@ class TextualUIBridge:
 
     def ask_for_hujia(self, player):
         return self.ask_for_shan(player)
+
+    def confirm_skill(self, skill: Skill) -> bool:
+        """Ask the player before resolving an optional end-of-turn skill."""
+        from ui.textual_ui.modals.response_modal import ResponseModalBase
+
+        return bool(
+            self._push_modal_and_wait(
+                lambda: ResponseModalBase(title=skill.display_name, body=skill.display_description),
+                timeout=None if self._screen.practice else 30,
+            )
+        )
 
     def request_skill_card(
         self, player: Player, skill_name: str, candidates: list[Card]

@@ -72,7 +72,9 @@ def setup_logging(
 
     if enable_file:
         if not log_file:
-            log_dir = Path("logs")
+            from game.match_history import MatchHistory
+
+            log_dir = MatchHistory.default_path().parent / "logs"
             log_dir.mkdir(parents=True, exist_ok=True)
             log_path = log_dir / "sanguosha.log"
         else:
@@ -108,7 +110,7 @@ def setup_logging(
     logging.getLogger(__name__).info(
         "Logging initialized | level=%s file=%s console=%s",
         level,
-        str(log_file) if log_file else "logs/sanguosha.log",
+        str(log_path) if enable_file else None,
         enable_console,
     )
 

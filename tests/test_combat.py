@@ -69,7 +69,7 @@ class TestUseSha:
         combat.use_sha(player, card, [target])
 
         player.use_sha.assert_called_once()
-        ctx.deal_damage.assert_called_once_with(player, target, 1, "normal")
+        ctx.deal_damage.assert_called_once_with(player, target, 1, "normal", card=card)
         ctx.deck.discard.assert_called_once_with([card])
 
     def test_sha_dodge_when_shan_provided(self):
@@ -127,7 +127,7 @@ class TestUseSha:
         card = _make_card(subtype=CardSubtype.FIRE_ATTACK)
 
         combat.use_sha(player, card, [target])
-        ctx.deal_damage.assert_called_once_with(player, target, 1, "fire")
+        ctx.deal_damage.assert_called_once_with(player, target, 1, "fire", card=card)
 
     def test_thunder_sha_damage_type(self):
         ctx = _mock_context()
@@ -137,7 +137,7 @@ class TestUseSha:
         card = _make_card(subtype=CardSubtype.THUNDER_ATTACK)
 
         combat.use_sha(player, card, [target])
-        ctx.deal_damage.assert_called_once_with(player, target, 1, "thunder")
+        ctx.deal_damage.assert_called_once_with(player, target, 1, "thunder", card=card)
 
     def test_drunk_bonus_damage(self):
         ctx = _mock_context()
@@ -148,7 +148,7 @@ class TestUseSha:
         card = _make_card()
 
         combat.use_sha(player, card, [target])
-        ctx.deal_damage.assert_called_once_with(player, target, 2, "normal")
+        ctx.deal_damage.assert_called_once_with(player, target, 2, "normal", card=card)
 
     def test_kongcheng_blocks_sha(self):
         ctx = _mock_context()

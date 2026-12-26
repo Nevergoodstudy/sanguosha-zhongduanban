@@ -1,5 +1,6 @@
-"""最小回放工具（M3-T03）
-根据 action_log 重建对局，用于开发调试和失败复现
+"""Replay action logs for debugging.
+
+根据 action_log 初始化对局并列出记录的动作。
 """
 
 import json
@@ -15,10 +16,10 @@ from game.engine import GameEngine
 
 
 class ReplayTool:
-    """回放工具类"""
+    """Replay a recorded sequence of game actions."""
 
     def __init__(self, log_path: str):
-        """初始化回放工具
+        """Open a replay session.
 
         Args:
             log_path: action_log JSON 文件路径
@@ -29,7 +30,7 @@ class ReplayTool:
         self.errors: list = []
 
     def load_log(self) -> bool:
-        """加载日志文件"""
+        """Load an action log."""
         try:
             with open(self.log_path, encoding="utf-8") as f:
                 self.log_data = json.load(f)
@@ -45,7 +46,7 @@ class ReplayTool:
             return False
 
     def setup_game(self) -> bool:
-        """根据日志设置游戏"""
+        """Set up the game from the log."""
         if not self.log_data:
             self.errors.append("日志未加载")
             return False
@@ -73,7 +74,7 @@ class ReplayTool:
             return False
 
     def replay_actions(self, step_by_step: bool = False) -> bool:
-        """回放动作
+        """Display the recorded actions in order.
 
         Args:
             step_by_step: 是否逐步执行（等待用户输入）
@@ -109,7 +110,7 @@ class ReplayTool:
         return True
 
     def verify_result(self) -> bool:
-        """验证回放结果是否与日志一致"""
+        """Compare the replay result with the recorded result."""
         if not self.engine or not self.log_data:
             return False
 
@@ -124,7 +125,7 @@ class ReplayTool:
             return False
 
     def run(self, step_by_step: bool = False) -> dict[str, Any]:
-        """运行完整回放
+        """Run the full replay.
 
         Args:
             step_by_step: 是否逐步执行
@@ -158,7 +159,7 @@ class ReplayTool:
 
 
 def list_logs(log_dir: str = "logs") -> list:
-    """列出可用的日志文件"""
+    """List available action logs."""
     log_path = Path(log_dir)
     if not log_path.exists():
         return []
@@ -167,8 +168,8 @@ def list_logs(log_dir: str = "logs") -> list:
     return sorted(logs, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
-def main():
-    """命令行入口"""
+def main() -> None:
+    """Run the developer replay command."""
     import argparse
 
     parser = argparse.ArgumentParser(description="三国杀对局回放工具")

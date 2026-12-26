@@ -191,6 +191,7 @@ class TaoResponseModal(ResponseModalBase):
 class ConvertResponseModal(AnimatedModalScreen[int | None]):
     """Choose the specific hand card to convert or decline the response."""
 
+    AUTO_FOCUS = "Button"
     BINDINGS = [Binding("escape", "reject", show=False)]
     DEFAULT_CSS = """
     ConvertResponseModal { align: center middle; background: $background 70%; }

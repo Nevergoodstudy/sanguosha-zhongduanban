@@ -30,7 +30,7 @@ from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
-from .card import Card, CardName, CardSubtype, CardType, Deck
+from .card import Card, CardName, CardSubtype, CardSuit, CardType, Deck
 from .constants import SIEGE_OPENING_HAND_SIZE, SIEGE_ROUND_LIMIT, IdentityConfig, SkillId
 from .events import EventBus, EventType, GameEvent
 from .hero import HeroRepository, Kingdom
@@ -52,8 +52,6 @@ _LOG_CATEGORY_MAP: dict[str, EventType] = {
     "game_over": EventType.GAME_END,
     "hero_chosen": EventType.STATE_CHANGED,
     "phase": EventType.STATE_CHANGED,
-    "turn_start": EventType.TURN_START,
-    "turn_end": EventType.TURN_END,
     "draw_cards": EventType.CARD_DRAWN,
     "play": EventType.CARD_USED,
     "use_card": EventType.CARD_USED,
@@ -262,6 +260,9 @@ class GameEngine:
             动作是否执行成功
         """
         from .actions import ActionExecutor
+
+        if self.is_game_over():
+            return False
 
         # 惰性创建执行器
         if self._action_executor is None:
@@ -702,37 +703,50 @@ class GameEngine:
         # 应用距离修正
         # -1马：from_player 到其他角色距离-1
         distance_modifier = from_player.equipment.distance_to_others
+        if from_player.has_skill(SkillId.MASHU):
+            distance_modifier -= 1
         # +1马：to_player 被其他角色计算距离时+1
         distance_modifier += to_player.equipment.distance_from_others
 
         return max(1, base_distance + distance_modifier)
 
-    def is_in_attack_range(self, attacker: Player, target: Player) -> bool:
+    def is_in_attack_range(self, attacker: Player, target: Player, card: Card | None = None) -> bool:
         """检查目标是否在攻击范围内
 
         Args:
             attacker: 攻击者
             target: 目标
+            card: 使用的杀，未提供时只计算装备和距离
 
         Returns:
             是否在攻击范围内
         """
-        distance = self.calculate_distance(attacker, target)
-        attack_range = attacker.equipment.attack_range
-        return distance <= attack_range
+        if target is attacker or not target.is_alive:
+            return False
+        if card and card.is_sha and card.suit == CardSuit.DIAMOND and attacker.has_skill(SkillId.WUSHENG):
+            return True
+        return self.calculate_distance(attacker, target) <= attacker.equipment.attack_range
 
-    def get_targets_in_range(self, player: Player) -> list[Player]:
-        """获取攻击范围内的所有目标"""
-        targets = []
-        for other in self.get_other_players(player):
-            if self.is_in_attack_range(player, other):
-                targets.append(other)
-        return targets
+    def get_targets_in_range(self, player: Player, card: Card | None = None) -> list[Player]:
+        """List reachable targets, excluding Empty City for a specific Strike."""
+        return [
+            target for target in self.get_other_players(player)
+            if self.is_in_attack_range(player, target, card)
+            and not (card and target.has_skill(SkillId.KONGCHENG) and not target.hand)
+        ]
+
+    def in_trick_range(self, player: Player, target: Player) -> bool:
+        """Apply the range limit for Snatch and Supply Shortage unless Qicai applies."""
+        return target is not player and target.is_alive and (
+            player.has_skill(SkillId.QICAI) or self.calculate_distance(player, target) <= 1
+        )
 
     # ==================== 回合流程 ====================
 
     def run_turn(self) -> None:
         """执行当前玩家的回合（委托给 TurnManager）"""
+        if self.is_game_over():
+            return
         player = self.current_player
 
         if not player.is_alive:
@@ -773,6 +787,8 @@ class GameEngine:
 
     def next_turn(self) -> None:
         """进入下一个玩家的回合"""
+        if self.is_game_over():
+            return
         # 找到下一个存活的玩家
         for i in range(1, len(self.players) + 1):
             next_index = (self.current_player_index + i) % len(self.players)
@@ -807,6 +823,8 @@ class GameEngine:
         """
         from i18n import t as _t
 
+        if self.is_game_over() or not player.is_alive:
+            return False
         if card not in player.hand:
             self.log_event("error", _t("error.card_not_in_hand"))
             return False
@@ -827,11 +845,7 @@ class GameEngine:
             return False
 
         # 杀类卡牌（普通杀/火杀/雷杀）特殊处理（含 subtype 变体）
-        if card.name == CardName.SHA or card.subtype in [
-            CardSubtype.ATTACK,
-            CardSubtype.FIRE_ATTACK,
-            CardSubtype.THUNDER_ATTACK,
-        ]:
+        if card.is_sha:
             return self.combat.use_sha(player, card, targets)
 
         # M1-T02: 优先通过效果注册表路由
@@ -944,6 +958,8 @@ class GameEngine:
         damage: int,
         damage_type: str = "normal",
         _chain_propagating: bool = False,
+        *,
+        card: Card | None = None,
     ) -> None:
         """造成伤害（支持属性伤害与铁索连环传导）
 
@@ -953,10 +969,13 @@ class GameEngine:
             damage: 伤害值，必须大于 0
             damage_type: 伤害类型 ("normal", "fire", "thunder")
             _chain_propagating: 内部参数，标记是否为连环传导伤害
+            card: 造成伤害的实体牌，技能伤害可为空
 
         Raises:
             ValueError: 当 damage <= 0 或 target 无效时
         """
+        if self.is_game_over():
+            return
         # 输入验证
         if damage <= 0:
             logger.warning(f"deal_damage called with invalid damage={damage}")
@@ -999,6 +1018,12 @@ class GameEngine:
             damage=damage,
         )
 
+        # 先结算本次濒死，再触发受伤技能或向下一名角色传导。
+        if target.is_dying:
+            self._handle_dying(target, source)
+        if self.is_game_over():
+            return
+
         # M1-T04: 发布 DAMAGE_INFLICTED 语义事件（被动技能通过 EventBus 监听触发）
         self.event_bus.emit(
             EventType.DAMAGE_INFLICTED,
@@ -1006,7 +1031,10 @@ class GameEngine:
             target=target,
             damage=damage,
             damage_type=damage_type,
+            card=card,
         )
+        if self.is_game_over():
+            return
         if source is not None and source is not target:
             for bot in self.ai_bots.values():
                 bot.record_behavior(source, "attack", target)
@@ -1021,11 +1049,9 @@ class GameEngine:
                 if p.is_alive and p != target and p.is_chained:
                     self.log_event("chain", _t("game.chain_propagate", player=p.name))
                     p.break_chain()  # 解除连环状态
-                    self.deal_damage(source, p, damage, damage_type, _chain_propagating=True)
-
-        # 检查濒死
-        if target.is_dying:
-            self._handle_dying(target, source)
+                    self.deal_damage(source, p, damage, damage_type, _chain_propagating=True, card=card)
+                    if self.is_game_over():
+                        return
 
     def _handle_dying(self, player: Player, source: Player | None = None) -> None:
         """处理濒死状态
@@ -1042,49 +1068,46 @@ class GameEngine:
 
         from i18n import t as _t
 
+        if self.is_game_over() or not player.is_alive:
+            return
         hero_name = player.hero.display_name if player.hero else "???"
         self.log_event(
             "dying", _t("game.dying", player=player.name, hero=hero_name, hp=player.hp),
             source=source, target=player,
         )
 
-        # 请求所有玩家使用桃救援
-        saved = False
-
-        # 从当前玩家开始
-        start_index = self.players.index(player)
-        for i in range(len(self.players)):
-            current_index = (start_index + i) % len(self.players)
-            savior = self.players[current_index]
-
+        # 从当前回合角色起按座次询问，每人可以连续救援。
+        for offset in range(len(self.players)):
+            savior = self.players[(self.current_player_index + offset) % len(self.players)]
             if not savior.is_alive:
                 continue
-
-            while player.hp <= 0:
+            while player.hp <= 0 and not self.is_game_over():
                 card = self.request_handler.request_tao(savior, player)
-                if card and self.respond_with_card(savior, card, "tao"):
-                    player.heal(1)
-                    self.log_event(
-                        "save", _t("game.save", savior=savior.name, player=player.name),
-                        source=savior, target=player,
-                    )
-                    for bot in self.ai_bots.values():
-                        bot.record_behavior(savior, "save", player)
-
-                    # 救援技能（孙权）
-                    if player.has_skill(SkillId.JIUYUAN) and player.identity == Identity.LORD:
-                        if savior.hero and savior.hero.kingdom == Kingdom.WU:
-                            player.heal(1)
-                            self.log_event("skill", _t("game.jiuyuan", player=player.name))
-                else:
+                if card is None:
                     break
+                wine = card.name == CardName.JIU and savior is player
+                skill = None if wine or card.name == CardName.TAO else SkillId.JIJIU
+                if not self.respond_with_card(savior, card, "jiu" if wine else "tao", skill):
+                    break
+                player.heal(1)
+                message = "game.save_wine" if wine else "game.save_first_aid" if skill else "game.save"
+                self.log_event(
+                    "save", _t(message, savior=savior.name, player=player.name),
+                    source=savior, target=player, card=card,
+                )
+                for bot in self.ai_bots.values():
+                    bot.record_behavior(savior, "save", player)
+                if (
+                    savior is not player and player.has_skill(SkillId.JIUYUAN)
+                    and player.identity == Identity.LORD and savior.hero
+                    and savior.hero.kingdom == Kingdom.WU
+                ):
+                    player.heal(1)
+                    self.log_event("skill", _t("game.jiuyuan", player=player.name))
+            if player.hp > 0 or self.is_game_over():
+                return
 
-            if player.hp > 0:
-                saved = True
-                break
-
-        if not saved and player.hp <= 0:
-            self._handle_death(player, source)
+        self._handle_death(player, source)
 
     def _ai_should_save(self, savior: Player, dying: Player) -> bool:
         """AI决定是否救援"""
@@ -1096,6 +1119,8 @@ class GameEngine:
 
     def _handle_death(self, player: Player, source: Player | None = None) -> None:
         """处理死亡"""
+        if self.is_game_over() or not player.is_alive:
+            return
         player.die()
         from i18n import t as _t
 
@@ -1112,7 +1137,8 @@ class GameEngine:
         )
 
         # 弃置所有牌
-        all_cards = player.get_all_cards()
+        all_cards = player.get_all_cards() + player.judge_area
+        player.judge_area.clear()
         player.hand.clear()
         player.equipment = type(player.equipment)()
         self.deck.discard(all_cards)
@@ -1140,6 +1166,8 @@ class GameEngine:
 
     def check_game_over(self) -> bool:
         """检查游戏是否结束"""
+        if self.is_game_over():
+            return True
         alive_players = self.get_alive_players()
 
         # 检查主公是否存活
@@ -1303,6 +1331,8 @@ class GameEngine:
         Returns:
             回合是否正常完成
         """
+        if self.is_game_over():
+            return False
         player = self.current_player
 
         if not player.is_alive:
@@ -1377,23 +1407,16 @@ class GameEngine:
         """
         from i18n import t as _t
 
-        round_count = 0
-
-        while self.state == GameState.IN_PROGRESS and round_count < max_rounds:
-            round_count += 1
-
-            for _ in range(len(self.players)):
-                if self.state != GameState.IN_PROGRESS:
-                    break
-
-                self.run_headless_turn()
-                self.next_turn()
+        first_round = self.round_count
+        while self.state == GameState.IN_PROGRESS and self.round_count - first_round < max_rounds:
+            self.run_headless_turn()
+            self.next_turn()
 
         return {
             "winner": self.winner_identity.chinese_name
             if self.winner_identity
             else _t("game.timeout"),
-            "rounds": round_count,
+            "rounds": self.round_count if self.is_game_over() else self.round_count - first_round,
             "players": [p.name for p in self.players],
             "heroes": [p.hero.name if p.hero else _t("game.no_hero") for p in self.players],
             "identities": [p.identity.chinese_name for p in self.players],

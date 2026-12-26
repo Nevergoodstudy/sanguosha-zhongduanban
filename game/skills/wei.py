@@ -310,7 +310,20 @@ def handle_shensu(
     if not target:
         return False
 
-    if not target.is_alive:
+    if not target.is_alive or target is player or engine.is_game_over():
+        return False
+    if choice == 2:
+        if not cards or len(cards) != 1 or not engine.skill_system:
+            return False
+        cost = cards[0]
+        if cost not in engine.skill_system.shensu_equipment(player):
+            return False
+        if cost in player.hand:
+            player.remove_card(cost)
+        else:
+            engine.equipment_sys.remove(player, cost)
+        engine.deck.discard([cost])
+    elif choice != 1 or cards:
         return False
 
     engine.log_event(

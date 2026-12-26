@@ -12,8 +12,18 @@ from pathlib import Path
 def main(base: str) -> int:
     """Check the added or edited Python lines between the merge base and checkout."""
     patch = subprocess.check_output(
-        ["git", "-c", "core.quotePath=false", "diff", "--unified=0", "--no-color",
-         "--no-ext-diff", f"{base}...HEAD", "--", "*.py"],
+        [
+            "git",
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--unified=0",
+            "--no-color",
+            "--no-ext-diff",
+            f"{base}...HEAD",
+            "--",
+            "*.py",
+        ],
         text=True,
         encoding="utf-8",
     )
@@ -28,15 +38,16 @@ def main(base: str) -> int:
             match = re.search(r" \+(\d+)(?:,(\d+))? @@", line)
             if match:
                 start = int(match[1])
-                changed.setdefault(filename, set()).update(
-                    range(start, start + int(match[2] or 1))
-                )
+                changed.setdefault(filename, set()).update(range(start, start + int(match[2] or 1)))
     if not changed:
         return 0
 
     result = subprocess.run(
         ["ruff", "check", "--output-format=json", *map(str, changed)],
-        capture_output=True, text=True, encoding="utf-8", check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )
     if result.returncode not in (0, 1):
         sys.stderr.write(result.stderr)

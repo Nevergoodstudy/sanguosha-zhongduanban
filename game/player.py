@@ -378,6 +378,10 @@ class Player:
         """
         return [c for c in self.hand if c.name == card_name]
 
+    def get_sha_cards(self) -> list[Card]:
+        """List normal, fire and thunder Strikes in hand."""
+        return [card for card in self.hand if card.is_sha]
+
     def get_red_cards(self) -> list[Card]:
         """获取所有红色手牌"""
         return [c for c in self.hand if c.is_red]

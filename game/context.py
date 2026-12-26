@@ -76,6 +76,10 @@ class GameContext(Protocol):
     @property
     def equipment_sys(self) -> EquipmentSystem: ...
 
+    def is_game_over(self) -> bool:
+        """Return whether settlement has ended."""
+        ...
+
     def get_alive_players(self) -> list[Player]:
         """获取所有存活玩家。"""
         ...
@@ -98,11 +102,17 @@ class GameContext(Protocol):
         """计算两个玩家之间的距离 (含马匹修正)。"""
         ...
 
-    def is_in_attack_range(self, attacker: Player, target: Player) -> bool:
+    def is_in_attack_range(
+        self, attacker: Player, target: Player, card: Card | None = None
+    ) -> bool:
         """检查目标是否在攻击范围内。"""
         ...
 
-    def get_targets_in_range(self, player: Player) -> list[Player]:
+    def in_trick_range(self, player: Player, target: Player) -> bool:
+        """Check the range of a distance-one trick."""
+        ...
+
+    def get_targets_in_range(self, player: Player, card: Card | None = None) -> list[Player]:
         """获取攻击范围内的所有目标。"""
         ...
 
@@ -119,6 +129,8 @@ class GameContext(Protocol):
         damage: int,
         damage_type: str = "normal",
         _chain_propagating: bool = False,
+        *,
+        card: Card | None = None,
     ) -> None:
         """造成伤害 (支持属性伤害与连环传导)。"""
         ...

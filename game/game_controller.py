@@ -33,7 +33,7 @@ class GameController:
     """游戏控制器.
 
     负责一局游戏的初始化、主循环和流程控制。
-    由 Textual TUI 入口创建并调用 ``run()``。
+    保留给旧调用方。当前 Textual 入口由 GamePlayScreen 调用 TurnManager。
     """
 
     def __init__(self, ui: GameUI, ai_difficulty: AIDifficulty | None = None):

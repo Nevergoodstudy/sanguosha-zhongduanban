@@ -67,7 +67,9 @@ def main() -> None:
         "--resume-practice", type=Path, metavar="FILE", help="从指定文件恢复练习局"
     )
     parser.add_argument("--high-contrast", action="store_true", help="高对比度 / High contrast")
-    parser.add_argument("--no-animations", action="store_true", help="关闭动画 / Disable animations")
+    parser.add_argument(
+        "--no-animations", action="store_true", help="关闭动画 / Disable animations"
+    )
     args = parser.parse_args()
 
     # 设置语言
@@ -82,7 +84,6 @@ def main() -> None:
         if not sys.stdin.isatty() or not terminal.isatty():
             parser.error(t("main.terminal_required"))
 
-    if not args.latest_report:
         setup_logging(enable_console=False)
 
     if args.latest_report:
@@ -91,13 +92,18 @@ def main() -> None:
         from game.match_history import MatchHistory
 
         try:
-            report = MatchHistory().latest(raise_on_error=True)
+            latest = MatchHistory().latest(raise_on_error=True)
         except OSError as error:
             parser.exit(1, f"{t('ui.report.load_failed', error=error)}\n")
-        if report is None:
+        if latest is None:
             parser.exit(1, f"{t('ui.report.empty')}\n")
-        print(json.dumps({"format": "sanguosha-match", "version": "1.0", **asdict(report)},
-                         ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {"format": "sanguosha-match", "version": "1.0", **asdict(latest)},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return
 
     # 回放模式
@@ -128,16 +134,18 @@ def main() -> None:
         if compressed_replay is not None:
             print(f"\u25b6 回放: {args.replay}")
             while (event := compressed_replay.next_event()) is not None:
-                print(f"[{compressed_replay.current_index}/{compressed_replay.total_events}] "
-                      f"{event['action']} {event['result']}".rstrip())
+                print(
+                    f"[{compressed_replay.current_index}/{compressed_replay.total_events}] "
+                    f"{event['action']} {event['result']}".rstrip()
+                )
                 if args.step:
                     safe_input("")
             return
 
         if report is not None:
             print(f"\u25b6 回放: {args.replay}")
-            for event in report["events"]:
-                print(f"[{event['turn']} · {event['phase']}] {event['message']}")
+            for entry in report["events"]:
+                print(f"[{entry['turn']} · {entry['phase']}] {entry['message']}")
                 if args.step:
                     safe_input("")
             return

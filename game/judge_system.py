@@ -43,7 +43,7 @@ class JudgeSystem:
         """
         ctx = self.ctx
 
-        while player.judge_area:
+        while player.judge_area and player.is_alive and not ctx.is_game_over():
             card = player.judge_area.pop(0)
             ctx.log_event("judge", _t("judge.begin", name=player.name, card=card_name(card.name)))
 
@@ -70,7 +70,7 @@ class JudgeSystem:
                 self._resolve_bingliang(player, judge_card)
             elif card.name == CardName.SHANDIAN:
                 if self._resolve_shandian(player, card, judge_card):
-                    continue  # 闪电传递, 不进弃牌堆
+                    continue  # 已处理闪电和判定牌
 
             # 判定牌和延时锦囊进弃牌堆
             ctx.deck.discard([judge_card, card])
@@ -98,14 +98,15 @@ class JudgeSystem:
     def _resolve_shandian(self, player: Player, card: Card, judge_card: Card) -> bool:
         """闪电: 黑桃 2-9 → 3 点雷电伤害; 否则传递给下家。
 
-        返回 True 表示闪电传递 (不进弃牌堆), False 表示命中 (进弃牌堆)。
+        返回 True 表示两张牌已处理，调用方无需再弃牌。
         """
         ctx = self.ctx
 
         if judge_card.suit == CardSuit.SPADE and 2 <= judge_card.number <= 9:
             ctx.log_event("effect", _t("judge.shandian_hit", name=player.name))
-            ctx.deal_damage(None, player, 3, "thunder")
-            return False  # 闪电命中, 进弃牌堆
+            ctx.deck.discard([judge_card, card])
+            ctx.deal_damage(None, player, 3, "thunder", card=card)
+            return True
 
         # 未命中 → 传递给下一个没有闪电的存活玩家
         ctx.log_event("effect", _t("judge.shandian_dodge", name=player.name))

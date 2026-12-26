@@ -27,6 +27,11 @@ def expect(terminal: int, output: bytearray, label: str) -> None:
     wanted = label.encode()
     deadline = time.monotonic() + 15
     while wanted not in re.sub(rb"\x1b\[[0-9;]*m", b"", output):
+        if label == t("ui.play.play_hint") and any(
+            t(f"ui.modal.shensu_{choice}")[:20].encode() in output for choice in (1, 2)
+        ):
+            output.clear()
+            press(terminal, b"\x1b")
         remaining = deadline - time.monotonic()
         if remaining <= 0 or not select.select([terminal], [], [], remaining)[0]:
             display = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", output).decode(errors="replace")
@@ -111,7 +116,12 @@ def play(terminal: int, *, mode: Literal["classic", "practice", "siege"], starte
 
 
 def smoke(
-    binary: Path, *, mode: Literal["classic", "practice", "siege"], columns: int, rows: int, locale: str
+    binary: Path,
+    *,
+    mode: Literal["classic", "practice", "siege"],
+    columns: int,
+    rows: int,
+    locale: str,
 ) -> None:
     """Run the executable and verify its result from a separate directory."""
     set_locale(locale)
@@ -178,8 +188,12 @@ def smoke(
             ):
                 raise RuntimeError("Expected the persisted match ID and ordered practice actions")
             exported = subprocess.run(
-                [binary, "--latest-report"], cwd=run_dir, env=env,
-                capture_output=True, encoding="utf-8", check=True,
+                [binary, "--latest-report"],
+                cwd=run_dir,
+                env=env,
+                capture_output=True,
+                encoding="utf-8",
+                check=True,
             )
             report = json.loads(exported.stdout)
             if report["match_id"] != result["match_id"] or report["actions"] != actions:

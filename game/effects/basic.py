@@ -30,7 +30,7 @@ class ShaEffect(CardEffect):
             return False, _t("effect.need_target")
         if not player.can_use_sha():
             return False, _t("effect.sha_used")
-        if not engine.is_in_attack_range(player, targets[0]):
+        if not engine.is_in_attack_range(player, targets[0], card):
             return False, _t("effect.out_of_range")
         return True, ""
 

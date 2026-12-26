@@ -81,6 +81,7 @@ class EquipmentSystem:
         for slot in EquipmentSlot:
             if player.equipment.get_card_by_slot(slot) == card:
                 player.equipment.unequip(slot)
+                self.ctx.event_bus.emit(EventType.EQUIPMENT_UNEQUIPPED, player=player, card=card)
                 break
 
         self._apply_unequip_effect(player, card)

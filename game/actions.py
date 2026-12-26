@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from i18n import t as _t
 
-from .card import CardName, CardSubtype
+from .card import CardName
 from .constants import SkillId
 from .enums import GamePhase
 
@@ -182,7 +182,8 @@ class UseSkillAction(GameAction):
             if target is None or not target.is_alive or target in targets:
                 return False
             targets.append(target)
-        cards = _selected_cards(player.hand, self.card_ids)
+        available = player.get_all_cards() if self.skill_id == SkillId.SHENSU else player.hand
+        cards = _selected_cards(available, self.card_ids)
         if cards is None:
             return False
         self.card_ids = [card.id for card in cards]
@@ -207,8 +208,12 @@ class DiscardAction(GameAction):
         if not player:
             return False, _t("error.player_not_found")
 
-        if len(self.card_ids) == 0:
+        if not self.card_ids:
             return False, _t("error.no_cards_selected")
+        if engine.phase != GamePhase.DISCARD or player is not engine.current_player:
+            return False, _t("exc.invalid_phase")
+        if len(self.card_ids) != player.need_discard:
+            return False, _t("exc.invalid_action")
 
         return True, ""
 
@@ -244,26 +249,29 @@ class RespondAction(GameAction):
         player = engine.get_player_by_id(self.player_id)
         if player is None or not player.is_alive or self.card_id is None:
             return False
-        selected = _selected_cards(player.hand, [self.card_id])
+        available = player.get_all_cards() if self.skill_id == SkillId.JIJIU else player.hand
+        selected = _selected_cards(available, [self.card_id])
         if not selected:
             return False
         card = selected[0]
         if self.skill_id and not player.has_skill(self.skill_id):
             return False
         match self.skill_id, self.response_kind:
+            case None, "jiu":
+                legal = player.is_dying and card.name == CardName.JIU
+            case SkillId.JIJIU, "tao":
+                legal = player is not engine.current_player and card.is_red
             case None, kind:
                 names = {
                     "shan": CardName.SHAN,
                     "tao": CardName.TAO,
                     "wuxie": CardName.WUXIE,
                 }
-                legal = card.subtype in (
-                    CardSubtype.ATTACK, CardSubtype.FIRE_ATTACK, CardSubtype.THUNDER_ATTACK
-                ) if kind == "sha" else card.name == names.get(kind)
+                legal = card.is_sha if kind == "sha" else card.name == names.get(kind)
             case SkillId.WUSHENG, "sha":
                 legal = card.is_red
             case SkillId.LONGDAN, "shan":
-                legal = card.name == CardName.SHA
+                legal = card.is_sha
             case SkillId.LONGDAN, "sha":
                 legal = card.name == CardName.SHAN
             case _:
@@ -271,7 +279,8 @@ class RespondAction(GameAction):
         if not legal:
             return False
         self.card_id = card.id
-        player.remove_card(card)
+        if not player.remove_card(card):
+            engine.equipment_sys.remove(player, card)
         engine.deck.discard([card])
         if engine.skill_system:
             engine.skill_system.on_card_response(player)
@@ -345,7 +354,7 @@ class ActionValidator:
             return False, _t("error.card_not_in_hand")
 
         # 杀的验证
-        if card.name == CardName.SHA:
+        if card.is_sha:
             if not player.can_use_sha():
                 if not player.has_skill(SkillId.PAOXIAO):
                     return False, _t("error.sha_used")
@@ -354,7 +363,7 @@ class ActionValidator:
                 return False, _t("error.sha_no_target")
 
             for target in targets:
-                if not engine.is_in_attack_range(player, target):
+                if not engine.is_in_attack_range(player, target, card):
                     return False, _t("error.target_out_of_range", target=target.name)
 
                 # 空城检测
@@ -375,7 +384,7 @@ class ActionValidator:
             if not targets:
                 return False, _t("error.shunshou_need_target")
             for target in targets:
-                if engine.calculate_distance(player, target) > 1:
+                if not engine.in_trick_range(player, target):
                     return False, _t("error.shunshou_too_far", target=target.name)
 
         return True, ""
@@ -402,6 +411,8 @@ class ActionExecutor:
 
     def execute(self, action: GameAction) -> bool:
         """执行动作"""
+        if self.engine.is_game_over():
+            return False
         valid, msg = action.validate(self.engine)
         if not valid:
             # 发送错误事件

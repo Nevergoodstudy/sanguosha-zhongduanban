@@ -460,8 +460,8 @@ class TestDistanceCalculation(unittest.TestCase):
         """测试前设置"""
         self.engine = GameEngine()
         self.engine.setup_game(4, human_player_index=-1)
-        choices = self.engine.auto_choose_heroes_for_ai()
-        self.engine.choose_heroes(choices)
+        # 固定无距离修正的武将，避免“马术”影响基础距离和坐骑测试。
+        self.engine.choose_heroes({0: "liubei", 1: "guanyu", 2: "zhangfei", 3: "sunquan"})
         self.engine.start_game()
 
     def test_base_distance(self):

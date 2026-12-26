@@ -1,4 +1,4 @@
-"""性能分析工具 (P3-4)
+"""Collect timing measurements for the game.
 
 提供 @timed 装饰器和全局 metrics 收集，
 用于识别热路径和性能瓶颈。
@@ -34,7 +34,7 @@ _SLOW_THRESHOLD: float = 0.1
 
 
 def timed(func: F) -> F:
-    """装饰器：记录函数执行时间。
+    """Record elapsed time for each call to the decorated function.
 
     超过阈值的调用会记录 WARNING 级别日志。
     """
@@ -54,7 +54,7 @@ def timed(func: F) -> F:
 
 
 def report_metrics() -> dict[str, dict[str, float]]:
-    """生成性能报告。
+    """Summarize the recorded timings.
 
     Returns:
         按函数名组织的指标字典，包含 calls, total_ms, avg_ms, max_ms。
@@ -71,12 +71,12 @@ def report_metrics() -> dict[str, dict[str, float]]:
 
 
 def reset_metrics() -> None:
-    """清空所有已收集的指标。"""
+    """Clear all collected measurements."""
     _metrics.clear()
 
 
 def get_raw_metrics() -> dict[str, list[float]]:
-    """获取原始指标数据（用于高级分析）。"""
+    """Return raw measurements for further analysis."""
     return _metrics
 
 
@@ -101,20 +101,27 @@ def battle_baseline() -> None:
         elapsed = time.perf_counter() - started
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        measurements.append({
-            "seed": seed,
-            "rounds": result["rounds"],
-            "finished": result["finished"],
-            "elapsed_ms": round(elapsed * 1000, 1),
-            "peak_traced_bytes": peak,
-        })
-    print(json.dumps({
-        "os": platform.platform(),
-        "python": platform.python_version(),
-        "players": 8,
-        "difficulty": "hard",
-        "matches": measurements,
-    }, indent=2))
+        measurements.append(
+            {
+                "seed": seed,
+                "rounds": result["rounds"],
+                "finished": result["finished"],
+                "elapsed_ms": round(elapsed * 1000, 1),
+                "peak_traced_bytes": peak,
+            }
+        )
+    print(
+        json.dumps(
+            {
+                "os": platform.platform(),
+                "python": platform.python_version(),
+                "players": 8,
+                "difficulty": "hard",
+                "matches": measurements,
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

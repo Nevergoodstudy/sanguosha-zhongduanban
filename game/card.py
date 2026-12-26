@@ -128,6 +128,15 @@ class Card:
             self.suit = CardSuit(self.suit)
 
     @property
+    def is_sha(self) -> bool:
+        """Return whether this is a normal or elemental Strike."""
+        return self.subtype in (
+            CardSubtype.ATTACK,
+            CardSubtype.FIRE_ATTACK,
+            CardSubtype.THUNDER_ATTACK,
+        )
+
+    @property
     def number_str(self) -> str:
         """获取点数字符串表示"""
         number_map = {1: "A", 11: "J", 12: "Q", 13: "K"}
@@ -180,27 +189,14 @@ class Card:
         Returns:
             是否可以使用
         """
-        # 基本检查：不能对自己使用杀
-        if self.name == CardName.SHA and user == target:
-            return False
-
-        # 锦囊牌检查
-        if self.name in [CardName.JUEDOU, CardName.GUOHE]:
-            if user == target:
-                return False
-
-        # 顺手牵羊需要距离检查
-        if self.name == CardName.SHUNSHOU:
-            if user == target:
-                return False
-            distance = game_engine.calculate_distance(user, target)
-            if distance > 1:
-                return False
-
-        # 检查目标是否存活
         if not target.is_alive:
             return False
-
+        if self.is_sha:
+            return target in game_engine.get_targets_in_range(user, self)
+        if self.name in (CardName.JUEDOU, CardName.GUOHE):
+            return user is not target
+        if self.name in (CardName.SHUNSHOU, CardName.BINGLIANG):
+            return game_engine.in_trick_range(user, target)
         return True
 
     def __str__(self) -> str:
