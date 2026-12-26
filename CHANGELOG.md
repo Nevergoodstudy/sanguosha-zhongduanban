@@ -5,7 +5,7 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## 未发布
+## 5.0.1 · 2026-12-26
 
 ### 对局修复
 
@@ -20,6 +20,8 @@
 - 查看规则或选择技能时，出牌倒计时暂停。终端小于 80 列或 24 行时，牌桌会提示放大窗口并暂停出牌倒计时。
 - 修正战报中的回合阶段和终局轮数。`--replay` 和 `--latest-report` 可在只读目录运行。
 - 恢复对局时会检查动作记录、体力状态和牌的完整性，并保留损坏的存档。使用自定义技能的旧局需要原文件名和内容，详见[续局与技能文件说明](docs/playing.md#本地技能扩展)。
+
+[下载 5.0.1](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/v5.0.1) · [新手指南](docs/playing.md)
 
 ## 5.0.0 · 单机版
 

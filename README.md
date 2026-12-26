@@ -14,11 +14,11 @@
 
 | 平台 | 文件 | 启动方式 |
 | --- | --- | --- |
-| Apple Silicon Mac | `sanguosha-5.0.0-macos-arm64` | `chmod +x sanguosha-5.0.0-macos-arm64`，然后运行 `./sanguosha-5.0.0-macos-arm64` |
-| Windows x64 | `sanguosha-5.0.0-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-5.0.0-windows-amd64.exe` |
-| Linux x64 | `sanguosha-5.0.0-linux-amd64` | `chmod +x sanguosha-5.0.0-linux-amd64`，然后运行 `./sanguosha-5.0.0-linux-amd64` |
+| Apple Silicon Mac | `sanguosha-5.0.1-macos-arm64` | `chmod +x sanguosha-5.0.1-macos-arm64`，然后运行 `./sanguosha-5.0.1-macos-arm64` |
+| Windows x64 | `sanguosha-5.0.1-windows-amd64.exe` | 在 Windows Terminal 的 PowerShell 中运行 `.\sanguosha-5.0.1-windows-amd64.exe` |
+| Linux x64 | `sanguosha-5.0.1-linux-amd64` | `chmod +x sanguosha-5.0.1-linux-amd64`，然后运行 `./sanguosha-5.0.1-linux-amd64` |
 
-在 macOS 或 Linux 用 `shasum -a 256 文件名`，在 Windows PowerShell 用 `Get-FileHash -Algorithm SHA256 文件名`。将结果与 `SHA256SUMS.txt` 中对应的一行比较。运行程序时可加 `--version` 查看版本。[5.0.0 发行说明](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/v5.0.0)
+在 macOS 或 Linux 用 `shasum -a 256 文件名`，在 Windows PowerShell 用 `Get-FileHash -Algorithm SHA256 文件名`。将结果与 `SHA256SUMS.txt` 中对应的一行比较。运行程序时可加 `--version` 查看版本。[5.0.1 发行说明](https://github.com/Nevergoodstudy/sanguosha-zhongduanban/releases/tag/v5.0.1)
 
 ### 从源码运行
 
