@@ -265,6 +265,9 @@ async def test_active_skill_collects_choices_and_cancellation_keeps_game_state(h
         assert not engine.action_log
         assert skill_id not in player.skill_used
 
+        # Textual ignores clicks while the previous press is still active.
+        skill_button = screen.query_one("#btn-skill", Button)
+        await _wait_until(pilot, lambda: not skill_button.has_class("-active"))
         await pilot.click("#btn-skill")
         await _wait_until(pilot, lambda: isinstance(app.screen, DiscardModal))
         app.screen.query_one("#dcard-1", Button).focus()
