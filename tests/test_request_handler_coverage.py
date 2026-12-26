@@ -76,7 +76,7 @@ class TestRequestSha:
         engine = _make_engine()
         handler = DefaultRequestHandler(engine)
         player = _make_player()
-        player.get_cards_by_name.return_value = []
+        player.get_sha_cards.return_value = []
         assert handler.request_sha(player) is None
 
     def test_ai_returns_first(self):
@@ -84,7 +84,7 @@ class TestRequestSha:
         handler = DefaultRequestHandler(engine)
         player = _make_player(is_ai=True)
         sha = _make_card(CardName.SHA)
-        player.get_cards_by_name.return_value = [sha]
+        player.get_sha_cards.return_value = [sha]
         assert handler.request_sha(player) is sha
 
     def test_human_with_ui(self):
@@ -93,7 +93,7 @@ class TestRequestSha:
         engine.ui.ask_for_sha.return_value = sha
         handler = DefaultRequestHandler(engine)
         player = _make_player(is_ai=False)
-        player.get_cards_by_name.return_value = [sha]
+        player.get_sha_cards.return_value = [sha]
         handler.request_sha(player)
         engine.ui.ask_for_sha.assert_called_once_with(player)
 
@@ -103,7 +103,7 @@ class TestRequestSha:
         handler = DefaultRequestHandler(engine)
         player = _make_player(is_ai=False)
         sha = _make_card(CardName.SHA)
-        player.get_cards_by_name.return_value = [sha]
+        player.get_sha_cards.return_value = [sha]
         assert handler.request_sha(player) is sha
 
 

@@ -72,6 +72,7 @@ class TurnManager:
         self.engine = engine
         self.current_phase = GamePhase.PREPARE
         self.fsm = PhaseFSM()
+        self.shensu_choice: int | None = None
         self._phase_handlers: dict[GamePhase, Callable] = {}
         self._init_phase_handlers()
 
@@ -94,8 +95,9 @@ class TurnManager:
         should_stop: Callable[[], bool] | None = None,
     ) -> None:
         """按阶段执行回合，将真人的出牌和弃牌交给调用方。"""
-        if not player.is_alive:
+        if not player.is_alive or self.engine.is_game_over():
             return
+        self.current_phase = self.engine.phase = GamePhase.PREPARE
         if player.flipped:
             player.toggle_flip()
             self.engine.log_event("turn_skipped", _t("turn.flipped_skipped", name=player.name))
@@ -113,7 +115,7 @@ class TurnManager:
                 break
             self._execute_phase(player, phase, play_human, discard_human, refresh)
 
-        if should_stop and should_stop():
+        if self.engine.is_game_over() or (should_stop and should_stop()):
             return
         self.engine.log_event("turn_end", _t("turn.end", name=player.name))
         self.engine.event_bus.emit(EventType.TURN_END, player=player)
@@ -132,6 +134,14 @@ class TurnManager:
         self.current_phase = phase
         self.engine.phase = phase
 
+        if phase == GamePhase.JUDGE and self._offer_shensu(player, 1):
+            player.skip_draw_phase = True
+            return
+        if phase == GamePhase.DRAW and player.skip_draw_phase:
+            self._execute_draw_phase(player)
+            return
+        if phase == GamePhase.PLAY and not player.skip_play_phase and self._offer_shensu(player, 2):
+            return
         if phase == GamePhase.PLAY and player.skip_play_phase:
             self._execute_play_phase(player)
             return
@@ -146,7 +156,50 @@ class TurnManager:
         elif phase in self._phase_handlers:
             self._phase_handlers[phase](player)
 
-        self.engine.event_bus.emit(_PHASE_END_EVENTS[phase], player=player)
+        if not self.engine.is_game_over():
+            self.engine.event_bus.emit(_PHASE_END_EVENTS[phase], player=player)
+
+    def _offer_shensu(self, player: Player, choice: int) -> bool:
+        """Offer Lightning Speed before its phase and charge only on confirmation."""
+        skills = self.engine.skill_system
+        if skills is None or not player.has_skill(SkillId.SHENSU):
+            return False
+        targets = skills.play_targets(SkillId.SHENSU, player)
+        equipment = skills.shensu_equipment(player)
+        if not targets or (choice == 2 and not equipment):
+            return False
+        if player.is_ai:
+            from ai.strategy import is_enemy
+
+            enemies = [t for t in targets if is_enemy(player, t, engine=self.engine)]
+            if not enemies:
+                return False
+            target = min(enemies, key=lambda t: t.hp)
+            if choice == 1 and not player.judge_area and target.hp > 1:
+                return False
+            if choice == 2 and player.get_sha_cards() and target.hp > 1:
+                return False
+        else:
+            ui = self.engine.ui
+            if ui is None:
+                return False
+            selected = ui.choose_target(player, targets, _t(f"ui.modal.shensu_{choice}"))
+            if selected is None:
+                return False
+            target = selected
+
+        cards = []
+        if choice == 2:
+            cost = self.engine.request_handler.request_skill_card(player, "shensu_cost", equipment)
+            if cost is None:
+                return False
+            cards.append(cost)
+
+        self.shensu_choice = choice
+        try:
+            return self.engine.use_active_skill(SkillId.SHENSU, player, [target], cards)
+        finally:
+            self.shensu_choice = None
 
     def _execute_prepare_phase(self, player: Player) -> None:
         """执行准备阶段"""
@@ -281,8 +334,23 @@ class TurnManager:
 
     def _execute_end_phase(self, player: Player) -> None:
         """执行结束阶段"""
-        # 结束阶段技能（闭月等）由 skill_system 通过事件触发
-        pass
+        skills = self.engine.skill_system
+        if not skills or not player.hero:
+            return
+        for skill in player.hero.skills:
+            if self.engine.is_game_over() or not player.is_alive:
+                return
+            dsl = skills.get_dsl(skill.id)
+            if skill.timing != SkillTiming.END and not (dsl and dsl.trigger == "phase_end"):
+                continue
+            if not skill.is_compulsory:
+                if player.is_ai and skill.id == SkillId.JUSHOU and player.hand_count >= player.hp:
+                    continue
+                if not player.is_ai and self.engine.ui:
+                    confirm = getattr(self.engine.ui, "confirm_skill", None)
+                    if confirm is None or not confirm(skill):
+                        continue
+            skills.trigger_skill(skill.id, player, self.engine)
 
     def get_current_phase(self) -> GamePhase:
         """获取当前阶段"""

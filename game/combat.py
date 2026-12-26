@@ -48,7 +48,7 @@ class CombatSystem:
             ctx.log_event("error", _t("combat.sha_already_used", name=player.name))
             return False
 
-        if not ctx.is_in_attack_range(player, target):
+        if not ctx.is_in_attack_range(player, target, card):
             ctx.log_event("error", _t("combat.target_out_of_range", name=target.name))
             return False
 
@@ -144,7 +144,9 @@ class CombatSystem:
                         "equipment",
                         _t("combat.gudingdao_bonus", player=player.name, target=target.name),
                     )
-            ctx.deal_damage(player, target, base_damage, damage_type)
+            ctx.deck.discard([card])
+            ctx.deal_damage(player, target, base_damage, damage_type, card=card)
+            return True
 
         ctx.deck.discard([card])
         return True
@@ -166,7 +168,7 @@ class CombatSystem:
 
             # 龙胆: 杀当闪
             if player.has_skill(SkillId.LONGDAN):
-                sha_cards = player.get_cards_by_name(CardName.SHA)
+                sha_cards = player.get_sha_cards()
                 if sha_cards:
                     if player.is_ai:
                         card = sha_cards[0]
@@ -193,55 +195,45 @@ class CombatSystem:
     # ==================== 杀请求 ====================
 
     def request_sha(self, player: Player, count: int = 1) -> int:
-        """请求玩家出杀，返回实际打出的杀数量。"""
-        ctx = self.ctx
-        sha_played = 0
-
-        card: Card | None
+        """Request up to count Strikes, stopping on the first refusal."""
+        played = 0
         for _ in range(count):
-            # 武圣: 红色牌当杀
-            if player.has_skill(SkillId.WUSHENG):
-                red_cards = player.get_red_cards()
-                if red_cards:
-                    if player.is_ai:
-                        card = red_cards[0]
-                    else:
-                        card = ctx.request_handler.request_skill_card(
-                            player, "wusheng_as_sha", red_cards
-                        )
-                    if card and ctx.respond_with_card(player, card, "sha", SkillId.WUSHENG):
-                        ctx.log_event(
-                            "skill",
-                            _t("combat.wusheng_as_sha", name=player.name, card=card.display_name),
-                        )
-                        sha_played += 1
-                        continue
-
-            # 龙胆: 闪当杀
-            if player.has_skill(SkillId.LONGDAN):
-                shan_cards = player.get_cards_by_name(CardName.SHAN)
-                if shan_cards:
-                    if player.is_ai:
-                        card = shan_cards[0]
-                    else:
-                        card = ctx.request_handler.request_skill_card(
-                            player, "longdan_as_sha", shan_cards
-                        )
-                    if card and ctx.respond_with_card(player, card, "sha", SkillId.LONGDAN):
-                        ctx.log_event(
-                            "skill",
-                            _t("combat.longdan_as_sha", name=player.name, card=card.display_name),
-                        )
-                        sha_played += 1
-                        continue
-
-            card = ctx.request_handler.request_sha(player)
-            if card and ctx.respond_with_card(player, card, "sha"):
-                sha_played += 1
-            else:
+            if self.request_strike_card(player) is None:
                 break
+            played += 1
+        return played
 
-        return sha_played
+    def request_strike_card(self, player: Player) -> Card | None:
+        """Return the physical response card so a forced Strike retains its damage source."""
+        ctx = self.ctx
+        for skill_id, prompt in (
+            (SkillId.WUSHENG, "wusheng_as_sha"),
+            (SkillId.LONGDAN, "longdan_as_sha"),
+        ):
+            if not player.has_skill(skill_id):
+                continue
+            cards = (
+                player.get_red_cards()
+                if skill_id == SkillId.WUSHENG
+                else player.get_cards_by_name(CardName.SHAN)
+            )
+            if not cards:
+                continue
+            card = (
+                cards[0]
+                if player.is_ai
+                else ctx.request_handler.request_skill_card(player, prompt, cards)
+            )
+            if card and ctx.respond_with_card(player, card, "sha", skill_id):
+                ctx.log_event(
+                    "skill", _t(f"combat.{prompt}", name=player.name, card=card.display_name)
+                )
+                return card
+
+        card = ctx.request_handler.request_sha(player)
+        if card and ctx.respond_with_card(player, card, "sha"):
+            return card
+        return None
 
     # ==================== 决斗 ====================
 
@@ -272,23 +264,7 @@ class CombatSystem:
             ctx.deck.discard([card])
             return True
 
-        attacker_required = 2 if player.has_skill(SkillId.WUSHUANG) else 1
-        defender_required = 2 if player.has_skill(SkillId.WUSHUANG) else 1
-
-        current_attacker = target
-        current_defender = player
-
-        while True:
-            required = defender_required if current_attacker == target else attacker_required
-            sha_count = self.request_sha(current_attacker, required)
-
-            if sha_count < required:
-                ctx.deal_damage(current_defender, current_attacker, 1)
-                break
-
-            current_attacker, current_defender = current_defender, current_attacker
-
-        ctx.deck.discard([card])
+        self._resolve_duel(player, target, card)
         return True
 
     def use_juedou_forced(self, source: Player, target: Player) -> None:
@@ -301,21 +277,18 @@ class CombatSystem:
 
         ctx.log_event("effect", _t("combat.forced_juedou", source=source.name, target=target.name))
 
-        attacker_required = 2 if source.has_skill(SkillId.WUSHUANG) else 1
-        defender_required = 2 if source.has_skill(SkillId.WUSHUANG) else 1
+        self._resolve_duel(source, target)
 
-        current_attacker = target
-        current_defender = source
-
+    def _resolve_duel(self, source: Player, target: Player, card: Card | None = None) -> None:
+        responder, opponent = target, source
         while True:
-            required = defender_required if current_attacker == target else attacker_required
-            sha_count = self.request_sha(current_attacker, required)
-
-            if sha_count < required:
-                ctx.deal_damage(current_defender, current_attacker, 1)
-                break
-
-            current_attacker, current_defender = current_defender, current_attacker
+            required = 2 if opponent.has_skill(SkillId.WUSHUANG) else 1
+            if self.request_sha(responder, required) < required:
+                if card is not None:
+                    self.ctx.deck.discard([card])
+                self.ctx.deal_damage(opponent, responder, 1, card=card)
+                return
+            responder, opponent = opponent, responder
 
     # ==================== 无懈可击 ====================
 

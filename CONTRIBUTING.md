@@ -26,22 +26,18 @@ python main.py
 
 ## 代码规范
 
-请遵循 `docs/CODE_REVIEW_SKILL.md` 中的代码规范：
+以 `pyproject.toml` 和 `.github/workflows/ci.yml` 为准。Python 使用 4 空格缩进，Ruff 格式化的目标行长为 100。类名用 `PascalCase`，函数和变量用 `snake_case`。公共函数写清用途和类型。
 
-- **PEP8**: 使用4空格缩进，行长度不超过120字符
-- **命名**: 类使用 `PascalCase`，函数和变量使用 `snake_case`
-- **文档**: 公共函数需要 docstring
-- **类型提示**: 建议使用类型注解
-
-### 代码风格检查
-
-```bash
-# 检查代码风格
-python -m pycodestyle --max-line-length=120 game/ ai/ ui/ main.py
-
-# 自动修复简单问题
-python -m autopep8 --in-place --select=W291,W293 <file>
+```sh
+ruff check . --select E9,F63,F7,F82
+ruff check main.py logging_config.py tools/
+ruff format --check main.py logging_config.py tools/
+python -m mypy game/ ai/ ui/ main.py logging_config.py tools/
 ```
+
+以上检查失败会阻止 CI 通过。PR 还会用 `python tools/check_changed_lint.py origin/main` 检查从合并基点到当前提交新增和修改的 Python 行。该命令只比较提交，未提交的文件可直接用 `ruff check 文件路径` 检查。
+
+全仓 `ruff check .` 和 `ruff format --check .` 仍报告历史问题。只对正在修改的文件处理相关诊断，提交前检查差异。
 
 ## 提交规范
 
@@ -81,10 +77,10 @@ test: 添加技能系统单元测试
 python -m pytest tests/ -v
 
 # 运行带覆盖率的测试
-python -m pytest tests/ --cov=game --cov-report=term-missing
+python -m pytest tests/ --cov=game --cov=ai --cov=ui --cov-report=term-missing
 
 # 运行特定测试文件
-python -m pytest tests/test_skills.py -v
+python -m pytest tests/test_live_rules.py tests/test_skills.py -v
 ```
 
 ## 项目结构

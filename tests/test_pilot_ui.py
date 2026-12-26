@@ -277,8 +277,9 @@ async def test_setup_dropdown_and_numbered_hero_shortcut(tmp_path, monkeypatch):
         await pilot.press("1", "shift+tab", "enter")
         heroes = app.screen
         assert isinstance(heroes, HeroSelectScreen)
-        chosen = heroes.heroes[1].id
-        await pilot.press("2")
+        number = 1 if heroes.heroes[1].id == "xiahouyuan" else 2
+        chosen = heroes.heroes[number - 1].id
+        await pilot.press(str(number))
         assert isinstance(app.screen, GamePlayScreen)
         assert app._engine.human_player.hero.id == chosen
 
@@ -374,7 +375,7 @@ async def test_rules_results_reports_and_dialogs_reveal_without_blocking_input(
             (MultiTargetModal([target]), ("escape",), None),
             (CardPickModal(target, cards), ("escape",), None),
             (DiscardModal(cards, 1, countdown=0, prompt="Choose a card"), ("escape",), None),
-            (ConvertResponseModal("Convert a card?", cards), ("tab", "enter"), 0),
+            (ConvertResponseModal("Convert a card?", cards), ("tab", "enter"), 1),
             (ShanResponseModal(cards=cards), ("enter",), True),
             (ShaResponseModal(cards=cards), ("escape",), False),
             (TaoResponseModal(cards=cards), ("escape",), False),
@@ -753,7 +754,7 @@ async def test_keyboard_reaches_all_eight_seats_in_english_high_contrast(monkeyp
         assert "HP" in str(hero.label)
         assert not any("\u4e00" <= ch <= "\u9fff" for ch in str(hero.label))
 
-        await pilot.press("enter")
+        await pilot.press("2" if app.screen.heroes[0].id == "xiahouyuan" else "enter")
         await pilot.pause()
         play = app.screen
         assert isinstance(play, GamePlayScreen)

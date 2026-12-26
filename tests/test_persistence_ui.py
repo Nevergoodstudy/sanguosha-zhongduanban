@@ -70,7 +70,7 @@ async def test_standard_match_checkpoints_and_resumes_through_menu(tmp_path, mon
                         and isinstance(app.screen.focused, Button)),
             5,
         )
-        await pilot.press("enter")
+        await pilot.press("2" if app.screen.heroes[0].id == "xiahouyuan" else "enter")
         await asyncio.wait_for(_wait_until(lambda: isinstance(app.screen, GamePlayScreen)), 5)
         match_id = app._engine.match_id
         destination = identity_checkpoint_path(match_id)
@@ -107,3 +107,42 @@ async def test_standard_match_checkpoints_and_resumes_through_menu(tmp_path, mon
         await pilot.press("q")
     assert corrupted.read_bytes() == b"{"
     assert json.loads(incompatible.read_bytes()) == incompatible_data
+
+
+@pytest.mark.asyncio
+async def test_help_and_small_terminal_preserve_play_request(tmp_path, monkeypatch):
+    from ui.textual_ui.screens.rules import RulesScreen
+
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    app = SanguoshaApp(no_animations=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("enter", "shift+tab", "enter")
+        await pilot.press("2" if app.screen.heroes[0].id == "xiahouyuan" else "enter")
+        await asyncio.wait_for(
+            _wait_until(
+                lambda: isinstance(app.screen, GamePlayScreen) and app.screen._play_request
+            ),
+            5,
+        )
+        screen = app.screen
+        request = screen._play_request
+        await pilot.press("h")
+        assert isinstance(app.screen, RulesScreen)
+        remaining = screen._countdown_remaining
+        await pilot.pause(1.1)
+        assert screen._countdown_remaining == remaining
+        await pilot.press("escape")
+        await pilot.resize_terminal(60, 16)
+        await pilot.pause()
+        warning = screen.query_one("#size-warning")
+        assert warning.display and screen.region.contains_region(warning.region)
+        remaining = screen._countdown_remaining
+        screen._tick_countdown(request)
+        assert screen._countdown_remaining == remaining and not request.done()
+        await pilot.resize_terminal(80, 24)
+        await pilot.pause()
+        assert not warning.display and app.screen is screen
+        screen._tick_countdown(request)
+        assert screen._countdown_remaining < remaining
+        assert screen._play_request is request
+        await pilot.press("q")

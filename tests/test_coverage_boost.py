@@ -909,8 +909,9 @@ class TestActionValidators:
         player.hand = [ss]
         target = _mock_player("T")
         engine = _mock_engine()
-        engine.calculate_distance = MagicMock(return_value=2)
-        valid, msg = ActionValidator.validate_play_card(player, ss, [target], engine)
+        engine.in_trick_range.return_value = False
+        valid, _ = ActionValidator.validate_play_card(player, ss, [target], engine)
+        engine.in_trick_range.assert_called_once_with(player, target)
         assert valid is False
 
     def test_validate_play_card_shunshou_no_target(self):

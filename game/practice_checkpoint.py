@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 import os
+from collections import Counter
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
 
-from pydantic import BaseModel, Field, JsonValue, model_validator
+from pydantic import BaseModel, Field, FiniteFloat, JsonValue, StrictInt, model_validator
+from typing_extensions import TypedDict
 
 from ai.bot import AIBot, AIDifficulty
 
@@ -45,16 +47,35 @@ def _bundled_content_version() -> str:
     return fingerprint.hexdigest()
 
 
-def _content_version() -> str:
+def _content_version(engine: GameEngine) -> str:
     bundled = _bundled_content_version()
-    plugin_directory = os.environ.get("SANGUOSHA_SKILL_DIR")
-    if not plugin_directory:
+    if engine.skill_system is not None:
+        digests = engine.skill_system.plugin_digests
+    else:
+        directory = os.environ.get("SANGUOSHA_SKILL_DIR")
+        digests = None
+        if directory:
+            digests = {
+                path.name: sha256(path.read_bytes()).digest()
+                for path in sorted(Path(directory).glob("*.json"))
+            }
+    if digests is None:
         return bundled
     fingerprint = sha256(bytes.fromhex(bundled))
-    for path in sorted(Path(plugin_directory).glob("*.json")):
-        fingerprint.update(path.name.encode("utf-8"))
-        fingerprint.update(sha256(path.read_bytes()).digest())
+    for name, digest in digests.items():
+        fingerprint.update(name.encode("utf-8"))
+        fingerprint.update(digest)
     return fingerprint.hexdigest()
+
+
+class _SavedAction(TypedDict):
+    action_type: Literal["PLAY_CARD", "RESPOND", "USE_SKILL", "DISCARD", "END_PHASE"]
+    player_id: StrictInt
+    sequence: StrictInt
+    turn: StrictInt
+    phase: Literal["prepare", "judge", "draw", "play", "discard", "end"]
+    timestamp: FiniteFloat
+    data: dict[str, JsonValue]
 
 
 class _TurnCheckpoint(BaseModel):
@@ -73,7 +94,7 @@ class _TurnCheckpoint(BaseModel):
     players: tuple[Player, ...]
     draw_pile: list[Card]
     discard_pile: list[Card]
-    actions: list[dict[str, JsonValue]]
+    actions: list[_SavedAction]
     events: list[MatchEvent]
     elapsed_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
     metrics_complete: bool = False
@@ -81,16 +102,25 @@ class _TurnCheckpoint(BaseModel):
     @model_validator(mode="after")
     def _check_report_references(self) -> _TurnCheckpoint:
         player_ids = {player.id for player in self.players}
+        for player in self.players:
+            if (
+                player.max_hp < 1 or player.hp > player.max_hp
+                or player.is_alive != (player.hp > 0) or player.is_dying
+            ):
+                raise ValueError("Invalid checkpoint player health")
         for event in self.events:
             if "source_id" in event and event["source_id"] not in player_ids:
                 raise ValueError("Checkpoint refers to an unknown source player")
             if "target_id" in event and event["target_id"] not in player_ids:
                 raise ValueError("Checkpoint refers to an unknown target player")
-        for action in self.actions:
-            if action.get("action_type") in ("PLAY_CARD", "RESPOND"):
-                player_id = action.get("player_id")
-                if type(player_id) is not int or player_id not in player_ids:
-                    raise ValueError("Checkpoint refers to an unknown acting player")
+        for sequence, action in enumerate(self.actions, 1):
+            if action["player_id"] not in player_ids:
+                raise ValueError("Checkpoint refers to an unknown acting player")
+            if (
+                action["sequence"] != sequence or not 1 <= action["turn"] <= self.round_count
+                or action["data"].get("type") != action["action_type"]
+            ):
+                raise ValueError("Invalid checkpoint action")
         return self
 
 
@@ -202,7 +232,7 @@ def _save_checkpoint(engine: GameEngine, destination: Path, *, practice: bool) -
     state: _TurnCheckpoint = _TurnCheckpoint.model_construct(
         version=1,
         rules_version=2 if engine.siege_challenge and not practice else 1,
-        content_version=_content_version(),
+        content_version=_content_version(engine),
         match_id=engine.match_id,
         seed=engine.game_seed,
         random_state=engine.rng.getstate(),
@@ -276,12 +306,20 @@ def load_latest_identity_checkpoint() -> GameEngine | None:
 
 
 def _restore_checkpoint(checkpoint: PracticeCheckpoint | IdentityCheckpoint) -> GameEngine:
-    supported_content: tuple[str | None, ...] = (_content_version(),)
+    engine = GameEngine()
+    if checkpoint.skills_enabled:
+        engine.set_skill_system(SkillSystem(engine))
+    supported_content: tuple[str | None, ...] = (_content_version(engine),)
     if isinstance(checkpoint, PracticeCheckpoint) and not os.environ.get("SANGUOSHA_SKILL_DIR"):
         supported_content += (None, *_PREVIOUS_PRACTICE_CONTENT)
     if checkpoint.content_version not in supported_content:
         raise ValueError("Checkpoint was created with different game content")
-    engine = GameEngine()
+    cards = checkpoint.draw_pile + checkpoint.discard_pile
+    for player in checkpoint.players:
+        cards.extend(player.get_all_cards())
+        cards.extend(player.judge_area)
+    if Counter(c.id for c in cards) != Counter(c.id for c in engine.deck._all_cards):
+        raise ValueError("Checkpoint contains missing, duplicate or unknown cards")
     if isinstance(checkpoint, IdentityCheckpoint):
         engine.siege_challenge = checkpoint.siege_challenge
     if checkpoint.match_id is not None:
@@ -292,8 +330,6 @@ def _restore_checkpoint(checkpoint: PracticeCheckpoint | IdentityCheckpoint) -> 
     engine.human_player = next((player for player in engine.players if not player.is_ai), None)
     engine.deck.draw_pile = checkpoint.draw_pile
     engine.deck.discard_pile = checkpoint.discard_pile
-    if checkpoint.skills_enabled:
-        engine.set_skill_system(SkillSystem(engine))
     for player in engine.players:
         if player.is_ai:
             saved_bot = checkpoint.bots[player.id] if isinstance(checkpoint, IdentityCheckpoint) else None
@@ -305,7 +341,7 @@ def _restore_checkpoint(checkpoint: PracticeCheckpoint | IdentityCheckpoint) -> 
     engine.current_player_index = checkpoint.current_player_index
     engine.state = GameState.IN_PROGRESS
     engine.phase = checkpoint.phase
-    engine.action_log = checkpoint.actions
+    engine.action_log = [dict(action) for action in checkpoint.actions]
     engine.match_events = checkpoint.events
     engine.start_match_timing(checkpoint.elapsed_seconds, metrics_complete=checkpoint.metrics_complete)
     return engine

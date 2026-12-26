@@ -264,3 +264,22 @@ def test_latest_report_distinguishes_empty_and_unreadable_history(tmp_path, monk
         assert history.read_text(encoding="utf-8") == "{"
         return
     assert "No completed matches yet" in result.stderr
+
+
+def test_replay_does_not_need_log_directory(sample_save, tmp_path, monkeypatch):
+    (tmp_path / "logs").write_text("keep", encoding="utf-8")
+    monkeypatch.setenv("SANGUOSHA_DATA_HOME", str(tmp_path))
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve().parents[1] / "main.py"),
+            "--replay",
+            sample_save,
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "logs").read_text(encoding="utf-8") == "keep"

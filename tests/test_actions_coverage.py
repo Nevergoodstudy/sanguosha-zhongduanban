@@ -182,7 +182,9 @@ class TestDiscardAction:
 
     def test_validate_ok(self):
         engine = MagicMock()
-        engine.get_player_by_id.return_value = MagicMock()
+        engine.phase = GamePhase.DISCARD
+        engine.current_player.need_discard = 2
+        engine.get_player_by_id.return_value = engine.current_player
         action = DiscardAction(player_id=1, card_ids=[1, 2])
         ok, msg = action.validate(engine)
         assert ok is True

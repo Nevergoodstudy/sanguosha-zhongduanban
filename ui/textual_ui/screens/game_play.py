@@ -105,6 +105,18 @@ class GamePlayScreen(Screen):
         grid-columns: 3fr 1fr;
         grid-rows: auto auto 1fr auto;
     }
+    #size-warning {
+        display: none;
+        dock: top;
+        width: 100%;
+        height: auto;
+        text-align: center;
+        text-style: bold;
+        color: $text;
+        background: $error;
+    }
+    GamePlayScreen.too-small #size-warning { display: block; }
+    GamePlayScreen.too-small #phase-bar { display: none; }
     #phase-bar {
         column-span: 2;
         height: 1;
@@ -248,6 +260,7 @@ class GamePlayScreen(Screen):
         from ui.textual_ui.widgets.phase_indicator import PhaseIndicator
         from ui.textual_ui.widgets.play_area import PlayArea
 
+        yield Static(_t("ui.play.too_small"), id="size-warning")
         yield PhaseIndicator(id="phase-bar")
         yield VerticalScroll(id="opponents")
         yield PlayArea(id="play-area")
@@ -273,7 +286,11 @@ class GamePlayScreen(Screen):
         yield Footer()
 
     def on_resize(self, event: Resize) -> None:
-        self.set_class(event.size.height < self.COMPACT_HEIGHT, "compact")
+        self._update_size(event.size.width, event.size.height)
+
+    def _update_size(self, width: int, height: int) -> None:
+        self.set_class(height < self.COMPACT_HEIGHT, "compact")
+        self.set_class(width < 80 or height < 24, "too-small")
 
     def on_mount(self) -> None:
         """挂载后设置 UI 桥接，开始游戏循环"""
@@ -284,7 +301,7 @@ class GamePlayScreen(Screen):
             ("s", "next_seat", "ui.play.seats"),
         ):
             self._bindings.bind(key, action, _t(label), show=True)
-        self.set_class(self.size.height < self.COMPACT_HEIGHT, "compact")
+        self._update_size(self.size.width, self.size.height)
         engine = self.engine
         self._match_engine = engine
         # 设置 TextualBridge 作为 UI
@@ -425,7 +442,7 @@ class GamePlayScreen(Screen):
     def _human_play_loop(self, player: Player) -> None:
         """接收当前出牌请求对应的玩家输入。"""
         show_hint = True
-        while not self._quit_requested.is_set() and not self.engine.is_game_over():
+        while player.is_alive and not self._quit_requested.is_set() and not self.engine.is_game_over():
             action = self._wait_for_response(show_hint=show_hint)
             show_hint = False
             if self._quit_requested.is_set() or action is None or action == "end":
@@ -465,7 +482,7 @@ class GamePlayScreen(Screen):
                 if not player.has_skill(SkillId.PAOXIAO):
                     self._post_log(_t("combat.sha_already_used", name=player.name))
                     return
-            targets = engine.get_targets_in_range(player)
+            targets = engine.get_targets_in_range(player, card)
             if not targets:
                 self._post_log(_t("ui.play.no_attack_target"))
                 return
@@ -496,7 +513,7 @@ class GamePlayScreen(Screen):
             others = engine.get_other_players(player)
             valid = [t for t in others if t.has_any_card()]
             if card.name == CardName.SHUNSHOU:
-                valid = [t for t in valid if engine.calculate_distance(player, t) <= 1]
+                valid = [t for t in valid if engine.in_trick_range(player, t)]
             if not valid:
                 self._post_log(_t("ui.play.no_target"))
                 return
@@ -526,7 +543,7 @@ class GamePlayScreen(Screen):
             valid = [
                 t
                 for t in others
-                if engine.calculate_distance(player, t) <= 1
+                if engine.in_trick_range(player, t)
                 and not any(c.name == CardName.BINGLIANG for c in t.judge_area)
             ]
             if not valid:
@@ -765,12 +782,10 @@ class GamePlayScreen(Screen):
         self._countdown_timer = self.set_interval(1, lambda: self._tick_countdown(request))
 
     def _tick_countdown(self, request: Future[str | None]) -> None:
-        if self._play_request is not request:
+        if self._play_request is not request or self.app.screen is not self or self.has_class("too-small"):
             return
         self._countdown_remaining -= 1
         if self._countdown_remaining <= 0:
-            if self._skill_modal is not None:
-                self._skill_modal.dismiss()
             self._respond("end")
             return
         self._update_countdown_display()
@@ -953,7 +968,6 @@ class GamePlayScreen(Screen):
                 and engine.phase == GamePhase.PLAY
             )
             can_sha = human.can_use_sha() if hasattr(human, "can_use_sha") else True
-            has_targets = bool(engine.get_targets_in_range(human)) if is_player_turn else False
             self.query_one("#btn-end", Button).disabled = not is_player_turn
             self.query_one("#btn-skill", Button).disabled = not (
                 is_player_turn and engine.skill_system
@@ -965,7 +979,7 @@ class GamePlayScreen(Screen):
                     widget = CardWidget(
                         card, index=i, request_id=self._play_request_id, disabled=not is_player_turn
                     )
-                    if is_player_turn and self._is_card_playable(card, human, can_sha, has_targets):
+                    if is_player_turn and self._is_card_playable(card, human, can_sha, bool(engine.get_targets_in_range(human, card)) if card.is_sha else True):
                         widget.add_class("playable")
                     hand_container.mount(widget)
         except Exception:

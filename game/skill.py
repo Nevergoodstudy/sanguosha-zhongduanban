@@ -9,6 +9,7 @@ import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple, cast
 
+from .card import CardType
 from .constants import SkillId, SkillTiming
 from .enums import GamePhase
 from .hero import Skill, SkillType
@@ -39,7 +40,6 @@ _PLAY_SELECTIONS: dict[str, SkillSelection] = {
     SkillId.QINGNANG: SkillSelection(cards=1, targets=1),
     SkillId.JIEYIN: SkillSelection(cards=2, targets=1),
     SkillId.LIJIAN: SkillSelection(cards=1, targets=2),
-    SkillId.SHENSU: SkillSelection(targets=1),
 }
 
 
@@ -81,6 +81,7 @@ class SkillSystem:
             loader.discover()
         if not plugin_directory:
             loader.load_builtin()
+        self.plugin_digests = loader.file_digests if plugin_directory else None
         for issue in loader.get_errors():
             logger.warning("Skill definition rejected: %s", issue)
         for skill_id, definition in loader.get_all_skills().items():
@@ -121,6 +122,8 @@ class SkillSystem:
     def play_targets(self, skill_id: str, player: Player) -> list[Player]:
         """Return legal candidates for a targeted play-phase skill."""
         others = self.engine.get_other_players(player)
+        if skill_id == SkillId.SHENSU:
+            return [t for t in others if t.hand or not t.has_skill(SkillId.KONGCHENG)]
         if skill_id == SkillId.QINGNANG:
             return [target for target in self.engine.get_alive_players() if target.hp < target.max_hp]
         if skill_id == SkillId.JIEYIN:
@@ -128,6 +131,11 @@ class SkillSystem:
         if skill_id == SkillId.LIJIAN:
             return [target for target in others if target.gender == "male"]
         return others
+
+    @staticmethod
+    def shensu_equipment(player: Player) -> list[Card]:
+        """List equipped and hand equipment eligible for Lightning Speed."""
+        return [c for c in player.get_all_cards() if c.card_type == CardType.EQUIPMENT]
 
     def can_use_skill(self, skill_id: str, player: Player) -> bool:
         """检查玩家是否可以使用指定技能
@@ -148,6 +156,13 @@ class SkillSystem:
             used = player.skill_used.get(skill_id, 0)
             if used >= skill.limit_per_turn:
                 return False
+
+        if skill_id == SkillId.SHENSU:
+            return (
+                self.engine.turn_manager.shensu_choice in (1, 2)
+                and self.engine.current_player is player
+                and player.skill_used.get(skill_id, 0) < 2
+            )
 
         # 特定技能检查
         if skill_id == "rende" or skill_id == "zhiheng":
@@ -189,9 +204,18 @@ class SkillSystem:
         Returns:
             是否成功触发
         """
+        if game_engine.is_game_over() or not player.is_alive:
+            return False
         # DSL-first: 尝试通过解释器执行
         # The registered handlers for choice-based skills settle all selections,
         # including costs and effects that their older DSL entries only describe.
+        if skill_id == SkillId.SHENSU:
+            if not self.can_use_skill(skill_id, player):
+                return False
+            return self._skill_handlers[skill_id](
+                player, game_engine, targets=targets, cards=cards,
+                choice=game_engine.turn_manager.shensu_choice,
+            )
         use_python = skill_id in _PLAY_SELECTIONS or skill_id == SkillId.KUROU
         dsl = None if use_python else self._dsl_registry.get(skill_id)
         if dsl is not None:
@@ -228,7 +252,10 @@ class SkillSystem:
         Returns:
             是否成功使用
         """
-        if skill_id not in self.get_usable_skills(player):
+        if skill_id == SkillId.SHENSU:
+            if not targets or len(targets) != 1 or targets[0] not in self.play_targets(skill_id, player):
+                return False
+        elif skill_id not in self.get_usable_skills(player):
             return False
 
         selection = self.play_selection(skill_id)
@@ -268,7 +295,8 @@ class SkillSystem:
             可用技能ID列表
         """
         if (
-            player.hero is None
+            self.engine.is_game_over()
+            or player.hero is None
             or not player.is_alive
             or self.engine.phase is not GamePhase.PLAY
             or self.engine.current_player is not player
@@ -276,6 +304,8 @@ class SkillSystem:
             return []
         usable = []
         for skill in player.hero.skills:
+            if skill.id == SkillId.SHENSU:
+                continue
             if skill.skill_type is not SkillType.ACTIVE or skill.timing not in (None, SkillTiming.PLAY):
                 continue
             selection = self.play_selection(skill.id)
@@ -334,7 +364,7 @@ class SkillSystem:
             return
 
         # 奸雄：受到伤害后可获得造成伤害的牌
-        if target.has_skill(SkillId.JIANXIONG) and source:
+        if target.has_skill(SkillId.JIANXIONG) and damage_card in self.engine.deck.discard_pile:
             self._trigger_with_dsl_fallback(
                 SkillId.JIANXIONG,
                 target,

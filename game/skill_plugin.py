@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,7 @@ class SkillPluginLoader:
         self._plugin_skills: dict[str, dict[str, Any]] = {}
         self._plugins: list[PluginInfo] = []
         self._errors: list[LoadError] = []
+        self.file_digests: dict[str, bytes] = {}
 
     @property
     def plugins(self) -> list[PluginInfo]:
@@ -109,6 +111,7 @@ class SkillPluginLoader:
         self._plugin_skills.clear()
         self._plugins.clear()
         self._errors.clear()
+        self.file_digests.clear()
 
         # 先加载内置
         self.load_builtin()
@@ -132,9 +135,10 @@ class SkillPluginLoader:
     def _load_plugin_file(self, path: Path) -> int:
         """加载单个插件文件。"""
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, OSError) as e:
+            raw = path.read_bytes()
+            self.file_digests[path.name] = sha256(raw).digest()
+            data = json.loads(raw.decode("utf-8"))
+        except (ValueError, OSError) as e:
             self._errors.append(LoadError(str(path), str(e)))
             return 0
 

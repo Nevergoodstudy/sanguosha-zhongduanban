@@ -43,6 +43,8 @@ class NormalStrategy:
 
         self.reached_action_limit = False
         for _ in range(get_config().ai_max_actions):
+            if engine.is_game_over() or not player.is_alive:
+                return
             targets: list[Player] | None
             played = False
 
@@ -73,18 +75,15 @@ class NormalStrategy:
 
             # 4. 使用杀
             if player.can_use_sha():
-                sha = player.get_cards_by_name(CardName.SHA)
-                # 武圣可以用红牌当杀
-                if player.has_skill(SkillId.WUSHENG) and not sha:
-                    sha = player.get_red_cards()
-
-                if sha:
-                    targets = self._get_attack_targets(player, engine)
+                for strike in player.get_sha_cards():
+                    targets = self._get_attack_targets(player, engine, strike)
                     if targets:
                         target = self._choose_target(player, targets, engine)
-                        if target and engine.play_hand_card(player, sha[0], [target]):
+                        if target and engine.play_hand_card(player, strike, [target]):
                             played = True
-                            continue
+                            break
+                if played:
+                    continue
 
             # 5. 使用控制锦囊
             for card in list(player.hand):
@@ -176,9 +175,9 @@ class NormalStrategy:
                 from game.card import CardSubtype
 
                 jiu_cards = [c for c in player.hand if c.subtype == CardSubtype.ALCOHOL]
-                sha_cards = player.get_cards_by_name(CardName.SHA)
+                sha_cards = player.get_sha_cards()
                 if jiu_cards and sha_cards:
-                    targets = self._get_attack_targets(player, engine)
+                    targets = self._get_attack_targets(player, engine, sha_cards[0])
                     if targets:
                         if engine.play_hand_card(player, jiu_cards[0]):
                             played = True
@@ -211,9 +210,9 @@ class NormalStrategy:
 
     # ==================== 目标选择 ====================
 
-    def _get_attack_targets(self, player: Player, engine: GameEngine) -> list[Player]:
+    def _get_attack_targets(self, player: Player, engine: GameEngine, card: Card | None = None) -> list[Player]:
         """获取可攻击的敌方目标"""
-        targets = engine.get_targets_in_range(player)
+        targets = engine.get_targets_in_range(player, card)
         return [t for t in targets if is_enemy(player, t, engine=engine)]
 
     def choose_best_target(
@@ -244,7 +243,7 @@ class NormalStrategy:
         """选择顺手牵羊的目标"""
         others = engine.get_other_players(player)
         valid = [
-            t for t in others if engine.calculate_distance(player, t) <= 1 and t.has_any_card()
+            t for t in others if engine.in_trick_range(player, t) and t.has_any_card()
         ]
         enemies = [t for t in valid if is_enemy(player, t, engine=engine)]
 
@@ -312,7 +311,7 @@ class NormalStrategy:
             for t in others
             if is_enemy(player, t, engine=engine)
             and t.is_alive
-            and engine.calculate_distance(player, t) <= 1
+            and engine.in_trick_range(player, t)
             and not any(c.name == CardName.BINGLIANG for c in t.judge_area)
         ]
         if not enemies:
@@ -397,12 +396,6 @@ class NormalStrategy:
         elif skill_id == SkillId.KUROU:
             return player.hp >= 2 and player.hand_count <= 2
 
-        elif skill_id == SkillId.SHENSU:
-            enemies = [
-                p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine) and p.is_alive
-            ]
-            return len(enemies) > 0
-
         return False
 
     def _use_skill_with_ai(self, player: Player, skill_id: str, engine: GameEngine) -> bool:
@@ -470,15 +463,6 @@ class NormalStrategy:
 
         elif skill_id in (SkillId.KUROU, "yijue"):
             return engine.use_active_skill(skill_id, player)
-
-        elif skill_id == SkillId.SHENSU:
-            enemies = [
-                p for p in engine.get_other_players(player) if is_enemy(player, p, engine=engine) and p.is_alive
-            ]
-            if enemies:
-                target = self._choose_target(player, enemies, engine)
-                if target:
-                    return engine.use_active_skill(skill_id, player, targets=[target])
 
         return False
 

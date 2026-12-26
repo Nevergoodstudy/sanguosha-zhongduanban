@@ -33,7 +33,7 @@ class EasyStrategy:
         while actions < max_actions:
             actions += 1
 
-            if not player.hand:
+            if engine.is_game_over() or not player.is_alive or not player.hand:
                 return
 
             # 随机选择一张牌
@@ -80,9 +80,9 @@ class EasyStrategy:
             return False
 
         # 需要目标的牌
-        if card.name == CardName.SHA:
+        if card.is_sha:
             if player.can_use_sha():
-                targets = engine.get_targets_in_range(player)
+                targets = engine.get_targets_in_range(player, card)
                 if targets:
                     target = engine.rng.choice(targets)
                     return engine.play_hand_card(player, card, [target])
@@ -97,7 +97,7 @@ class EasyStrategy:
         elif card.name == CardName.SHUNSHOU:
             others = engine.get_other_players(player)
             valid_targets = [
-                t for t in others if engine.calculate_distance(player, t) <= 1 and t.has_any_card()
+                t for t in others if engine.in_trick_range(player, t) and t.has_any_card()
             ]
             if valid_targets:
                 target = engine.rng.choice(valid_targets)
@@ -119,7 +119,7 @@ class EasyStrategy:
             valid = [
                 t
                 for t in others
-                if engine.calculate_distance(player, t) <= 1
+                if engine.in_trick_range(player, t)
                 and not any(c.name == CardName.BINGLIANG for c in t.judge_area)
             ]
             if valid:

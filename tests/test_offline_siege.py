@@ -145,7 +145,8 @@ async def test_keyboard_siege_resume_and_report(size, locale, tmp_path, monkeypa
                     and isinstance(app.screen.focused, Button)
                 ),
             )
-            await pilot.press("enter")
+            # Select the Shu candidate so there is no optional pre-judgment prompt.
+            await pilot.press("down", "enter")
             await wait_for(
                 pilot,
                 lambda: (

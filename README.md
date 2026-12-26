@@ -33,6 +33,8 @@ sanguosha
 
 ## 第一局怎么打
 
+建议使用至少 80 列、24 行的终端。阅读规则或选择技能时，出牌倒计时暂停，回到牌桌后继续。
+
 在主菜单按 `3` 进入 **练习局**，或用 `↑`、`↓` 选择后按 `Enter`。固定起手会依次带你体验出「杀」、选目标、弃牌、用「闪」响应和对局结算。打完可打开最近战报，或者立即重开。
 
 ![练习局实际界面，显示回合阶段、甘宁的状态、手牌和操作提示](docs/assets/gameplay.png)
@@ -67,6 +69,8 @@ sanguosha --replay report.json
 ![完成两轮练习局后的战报，包括获胜方、游戏版本和逐回合记录](docs/assets/match-report.png)
 
 </details>
+
+**切换版本**。v4 无法读取部分 v5 战报。升级前请备份 `match_history.json`，并用 `SANGUOSHA_DATA_HOME` 为两个版本指定不同目录。[数据目录与兼容性](docs/playing.md#数据目录与兼容性)
 
 **本地续局**。身份局和破围挑战在回合开始前自动保存。主菜单的「继续本地对局」恢复最近一局。练习局可通过启动参数指定存档。[保存和恢复命令](docs/playing.md#保存与恢复本地对局)
 
@@ -105,11 +109,13 @@ sanguosha --replay report.json
 
 丈八蛇矛、贯石斧、麒麟弓、方天画戟和寒冰剑目前提供攻击距离。[装备实现清单](docs/CARD_COVERAGE.md#装备牌-equipment-cards)
 
-## 👥 武将列表（20+）
+## 武将和技能（27 名）
 
-**蜀**：刘备(仁德/激将)、关羽(武圣)、张飞(咆哮)、诸葛亮(观星/空城)、马超(马术/铁骑)、黄月英(集智/奇才)、魏延(狂骨)
+下列技能按武将数据列出。实际触发时机和已验证的交互见[新手指南](docs/playing.md#技能和救援)和[卡牌覆盖表](docs/CARD_COVERAGE.md)。
 
-**魏**：曹操(奸雄/护驾)、司马懿(反馈/鬼才)、夏侯惇(刚烈)、张辽(突袭)、徐晃(断粮)、曹仁(据守)
+**蜀**：刘备(仁德/激将)、界关羽(武圣/整军)、界赵云(龙胆/蓄势)、张飞(咆哮)、诸葛亮(观星/空城)、马超(马术/铁骑)、黄月英(集智/奇才)、黄忠(烈弓)、魏延(狂骨)、徐庶(推心/祤福)
+
+**魏**：曹操(奸雄/护驾)、司马懿(反馈/鬼才)、夏侯惇(刚烈)、界张辽(突袭)、徐晃(断粮)、曹仁(据守)、夏侯渊(神速)
 
 **吴**：孙权(制衡/救援)、周瑜(英姿/反间)、大乔(国色/流离)、吕蒙(克己)、甘宁(奇袭)、黄盖(苦肉)、孙尚香(结姻/枭姬)
 
@@ -127,6 +133,9 @@ sanguosha --replay report.json
 ```sh
 python -m pip install ".[dev]"
 python -m pytest tests/ --randomly-seed=42
+python -m mypy game/ ai/ ui/ main.py logging_config.py tools/
+ruff check main.py logging_config.py tools/
+ruff format --check main.py logging_config.py tools/
 ```
 
 在目标平台使用 Python 3.14.10 构建。下面的示例适用于 Apple Silicon，最后一条命令检查架构、签名、标准身份局启动、完整练习局和破围挑战存档。

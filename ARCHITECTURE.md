@@ -7,6 +7,12 @@ main.py → Textual screens → GameEngine → [CombatSystem, CardResolver, Equi
 ai/bot.py → AIBot → [EasyStrategy, NormalStrategy, HardStrategy]
 ```
 
+## Runtime ownership
+
+The interactive entry point in `main.py` starts `SanguoshaApp`. `GamePlayScreen` runs the turn loop through `TurnManager.run_turn`. The headless runner uses the same turn manager. Both paths submit actions through `GameEngine.execute_action`. The engine owns damage, dying, victory checks and the final result. Once the game finishes, new actions and turn advances stop.
+
+`main.SanguoshaGame` retains the legacy `GameController` import for existing callers. `WinConditionChecker` is a separate helper and `game/damage_system.py` provides data structures and calculations. Changes to live rules belong in the engine and its active subsystems. The Textual bridge handles human decisions through the UI protocol.
+
 ## Data Flow
 
 1. **Player input** → Textual UI → RequestHandler → GameEngine
@@ -75,14 +81,14 @@ tests/          Test suite
 use_card() → CombatSystem.use_sha()
   → check: range, kongcheng, renwang, tengjia
   → request_shan() via RequestHandler
-  → deal_damage() → EventBus(DAMAGE_INFLICTED)
-    → passive skills react (jianxiong, fankui, ganglie)
-    → chain propagation if fire/thunder
-    → dying check → request_tao() → death handling
+  → discard the physical damage card once → deal_damage(card=...)
+    → dying check → request_tao() → death handling → stop on victory
+    → DAMAGE_INFLICTED → passive skills (jianxiong, fankui, ganglie)
+    → chain propagation if fire/thunder and the match is still active
 ```
 
 ### Event-Driven Architecture
-All subsystems communicate through EventBus. Key event types:
+The engine calls subsystems directly and publishes events for subscribers. TurnManager publishes each turn boundary once. The report records the corresponding text through LOG_MESSAGE.
 - `DAMAGE_INFLICTED` / `DEATH` → trigger passive skills, invalidate distance cache
 - `EQUIPMENT_EQUIPPED` / `EQUIPMENT_UNEQUIPPED` → invalidate distance cache
 - `TURN_START` / `TURN_END` → UI updates, skill resets

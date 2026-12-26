@@ -28,7 +28,7 @@ def main(destination: Path) -> None:
                     continue
                 if ".." in relative.parts:
                     continue
-                archive.write(distribution.locate_file(relative), f"{name}/{relative.as_posix()}")
+                archive.writestr(f"{name}/{relative.as_posix()}", relative.read_binary())
         for license_path in (
             Path(sysconfig.get_path("stdlib")) / "LICENSE.txt",
             Path(sys.base_prefix) / "LICENSE.txt",
